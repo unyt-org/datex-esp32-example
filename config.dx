@@ -1,0 +1,14 @@
+{
+    interfaces: [
+        {
+            type: "websocket-client",
+            config: {
+                address: "ws://192.168.178.91:8042"
+            }
+        }
+    ],
+    env: [
+        ["wifi_ssid", "MY_WIFI"],
+        ["wifi_password", "MY_PASSWORD"]
+    ]
+}

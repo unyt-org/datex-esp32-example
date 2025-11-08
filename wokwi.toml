@@ -1,0 +1,4 @@
+[wokwi]
+version = 1
+gdbServerPort = 3333
+firmware = 'target/xtensa-esp32s3-none-elf/debug/blinky-embassy'

@@ -432,7 +432,7 @@ dependencies = [
 [[package]]
 name = "datex-core"
 version = "0.0.8"
-source = "git+https://github.com/unyt-org/datex-core?branch=refactor%2Fupdate-loop#1e5d00b6f758910a65b70e06caa0c3a87b7574a4"
+source = "git+https://github.com/unyt-org/datex?branch=refactor%2Fupdate-loop#1e5d00b6f758910a65b70e06caa0c3a87b7574a4"
 dependencies = [
  "ariadne",
  "async-select",
@@ -495,7 +495,7 @@ dependencies = [
 [[package]]
 name = "datex-crypto-esp32"
 version = "0.0.1"
-source = "git+https://github.com/unyt-org/datex-core?branch=refactor%2Fupdate-loop#1e5d00b6f758910a65b70e06caa0c3a87b7574a4"
+source = "git+https://github.com/unyt-org/datex?branch=refactor%2Fupdate-loop#1e5d00b6f758910a65b70e06caa0c3a87b7574a4"
 dependencies = [
  "datex-crypto-facade",
  "esp-hal",
@@ -506,7 +506,7 @@ dependencies = [
 [[package]]
 name = "datex-crypto-facade"
 version = "0.0.1"
-source = "git+https://github.com/unyt-org/datex-core?branch=refactor%2Fupdate-loop#1e5d00b6f758910a65b70e06caa0c3a87b7574a4"
+source = "git+https://github.com/unyt-org/datex?branch=refactor%2Fupdate-loop#1e5d00b6f758910a65b70e06caa0c3a87b7574a4"
 dependencies = [
  "bs58",
 ]
@@ -514,7 +514,7 @@ dependencies = [
 [[package]]
 name = "datex-crypto-native"
 version = "0.0.1"
-source = "git+https://github.com/unyt-org/datex-core?branch=refactor%2Fupdate-loop#1e5d00b6f758910a65b70e06caa0c3a87b7574a4"
+source = "git+https://github.com/unyt-org/datex?branch=refactor%2Fupdate-loop#1e5d00b6f758910a65b70e06caa0c3a87b7574a4"
 dependencies = [
  "datex-crypto-facade",
  "openssl",
@@ -525,7 +525,7 @@ dependencies = [
 [[package]]
 name = "datex-crypto-web"
 version = "0.0.1"
-source = "git+https://github.com/unyt-org/datex-core?branch=refactor%2Fupdate-loop#1e5d00b6f758910a65b70e06caa0c3a87b7574a4"
+source = "git+https://github.com/unyt-org/datex?branch=refactor%2Fupdate-loop#1e5d00b6f758910a65b70e06caa0c3a87b7574a4"
 dependencies = [
  "datex-crypto-facade",
  "wasm-bindgen",
@@ -536,7 +536,7 @@ dependencies = [
 [[package]]
 name = "datex-embedded"
 version = "0.1.0"
-source = "git+https://github.com/unyt-org/datex-embedded?branch=refactor%2Fupdate-loop#6b3c9dce8c5161727cb6065c4a6b880562eae3f6"
+source = "git+https://github.com/unyt-org/datex-embedded?branch=refactor%2Fupdate-loop#13eb4d49deb8bee35ac74a7f61c6c61765ff5ee9"
 dependencies = [
  "datex-core",
  "datex-embedded-macros",
@@ -570,7 +570,7 @@ dependencies = [
 [[package]]
 name = "datex-embedded-macros"
 version = "0.1.0"
-source = "git+https://github.com/unyt-org/datex-embedded?branch=refactor%2Fupdate-loop#6b3c9dce8c5161727cb6065c4a6b880562eae3f6"
+source = "git+https://github.com/unyt-org/datex-embedded?branch=refactor%2Fupdate-loop#13eb4d49deb8bee35ac74a7f61c6c61765ff5ee9"
 dependencies = [
  "datex-core",
  "proc-macro2",
@@ -593,7 +593,7 @@ dependencies = [
 [[package]]
 name = "datex-macros"
 version = "0.1.4"
-source = "git+https://github.com/unyt-org/datex-core?branch=refactor%2Fupdate-loop#1e5d00b6f758910a65b70e06caa0c3a87b7574a4"
+source = "git+https://github.com/unyt-org/datex?branch=refactor%2Fupdate-loop#1e5d00b6f758910a65b70e06caa0c3a87b7574a4"
 dependencies = [
  "datex-core",
  "proc-macro2",
@@ -604,7 +604,7 @@ dependencies = [
 [[package]]
 name = "datex-macros-internal"
 version = "0.0.1"
-source = "git+https://github.com/unyt-org/datex-core?branch=refactor%2Fupdate-loop#1e5d00b6f758910a65b70e06caa0c3a87b7574a4"
+source = "git+https://github.com/unyt-org/datex?branch=refactor%2Fupdate-loop#1e5d00b6f758910a65b70e06caa0c3a87b7574a4"
 dependencies = [
  "proc-macro2",
  "quote",

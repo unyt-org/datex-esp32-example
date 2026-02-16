@@ -5,3 +5,5 @@ target/
 .helix/
 **/*.rs.bk
 *.pdb
+.env
+secrets.dx

@@ -473,7 +473,6 @@ version = "0.1.0"
 dependencies = [
  "datex-core",
  "datex-core-embedded-macros",
- "datex-crypto-esp32",
  "datex-macros",
  "edge-http",
  "edge-nal-embassy",
@@ -551,6 +550,7 @@ dependencies = [
 [[package]]
 name = "datex-macros"
 version = "0.1.4"
+source = "git+https://github.com/unyt-org/datex-core?branch=refactor%2Fupdate-loop#338b7c9f8a278eb4da42bd02c4a7fd0f69fea251"
 dependencies = [
  "datex-core",
  "proc-macro2",

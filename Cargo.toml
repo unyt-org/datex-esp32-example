@@ -4,13 +4,13 @@ name         = "blinky-embassy"
 version      = "0.1.0"
 
 [dependencies]
-esp-hal = { version = "1.0.0-rc.1", features = [
+esp-hal = { version = "1.0.0", features = [
   "esp32s3",
   "log-04",
   "unstable",
   "psram"
 ] }
-esp-rtos = { version = "0.1.1", features = [
+esp-rtos = { version = "0.2.0", features = [
   "embassy",
   "esp-alloc",
   "esp-radio",

@@ -3,10 +3,10 @@
 
 use core::time::Duration;
 
-use datex_core_embedded::core::{runtime::Runtime, task::sleep};
+use datex_embedded::core::{runtime::Runtime, task::sleep};
 use log::info;
 
-#[datex_core_embedded::main("../config.dx")]
+#[datex_embedded::main("../config.dx")]
 async fn main(runtime: Runtime) {
     info!("DATEX runtime version: {}", runtime.version);
 

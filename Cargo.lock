@@ -202,18 +202,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "843867be96c8daad0d758b57df9392b6d8d271134fce549de6ce169ff98a92af"
 
 [[package]]
-name = "blinky-embassy"
-version = "0.1.0"
-dependencies = [
- "datex-embedded",
- "embassy-executor",
- "esp-hal",
- "esp-println",
- "esp-rtos",
- "log",
-]
-
-[[package]]
 name = "block-buffer"
 version = "0.10.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -444,6 +432,7 @@ dependencies = [
 [[package]]
 name = "datex-core"
 version = "0.0.8"
+source = "git+https://github.com/unyt-org/datex-core?branch=refactor%2Fupdate-loop#1e5d00b6f758910a65b70e06caa0c3a87b7574a4"
 dependencies = [
  "ariadne",
  "async-select",
@@ -506,6 +495,7 @@ dependencies = [
 [[package]]
 name = "datex-crypto-esp32"
 version = "0.0.1"
+source = "git+https://github.com/unyt-org/datex-core?branch=refactor%2Fupdate-loop#1e5d00b6f758910a65b70e06caa0c3a87b7574a4"
 dependencies = [
  "datex-crypto-facade",
  "esp-hal",
@@ -516,6 +506,7 @@ dependencies = [
 [[package]]
 name = "datex-crypto-facade"
 version = "0.0.1"
+source = "git+https://github.com/unyt-org/datex-core?branch=refactor%2Fupdate-loop#1e5d00b6f758910a65b70e06caa0c3a87b7574a4"
 dependencies = [
  "bs58",
 ]
@@ -523,6 +514,7 @@ dependencies = [
 [[package]]
 name = "datex-crypto-native"
 version = "0.0.1"
+source = "git+https://github.com/unyt-org/datex-core?branch=refactor%2Fupdate-loop#1e5d00b6f758910a65b70e06caa0c3a87b7574a4"
 dependencies = [
  "datex-crypto-facade",
  "openssl",
@@ -533,6 +525,7 @@ dependencies = [
 [[package]]
 name = "datex-crypto-web"
 version = "0.0.1"
+source = "git+https://github.com/unyt-org/datex-core?branch=refactor%2Fupdate-loop#1e5d00b6f758910a65b70e06caa0c3a87b7574a4"
 dependencies = [
  "datex-crypto-facade",
  "wasm-bindgen",
@@ -543,6 +536,7 @@ dependencies = [
 [[package]]
 name = "datex-embedded"
 version = "0.1.0"
+source = "git+https://github.com/unyt-org/datex-embedded?branch=refactor%2Fupdate-loop#6b3c9dce8c5161727cb6065c4a6b880562eae3f6"
 dependencies = [
  "datex-core",
  "datex-embedded-macros",
@@ -576,6 +570,7 @@ dependencies = [
 [[package]]
 name = "datex-embedded-macros"
 version = "0.1.0"
+source = "git+https://github.com/unyt-org/datex-embedded?branch=refactor%2Fupdate-loop#6b3c9dce8c5161727cb6065c4a6b880562eae3f6"
 dependencies = [
  "datex-core",
  "proc-macro2",
@@ -584,9 +579,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "datex-esp32-example"
+version = "0.1.0"
+dependencies = [
+ "datex-embedded",
+ "embassy-executor",
+ "esp-hal",
+ "esp-println",
+ "esp-rtos",
+ "log",
+]
+
+[[package]]
 name = "datex-macros"
 version = "0.1.4"
-source = "git+https://github.com/unyt-org/datex-core?branch=refactor%2Fupdate-loop#338b7c9f8a278eb4da42bd02c4a7fd0f69fea251"
+source = "git+https://github.com/unyt-org/datex-core?branch=refactor%2Fupdate-loop#1e5d00b6f758910a65b70e06caa0c3a87b7574a4"
 dependencies = [
  "datex-core",
  "proc-macro2",
@@ -597,6 +604,7 @@ dependencies = [
 [[package]]
 name = "datex-macros-internal"
 version = "0.0.1"
+source = "git+https://github.com/unyt-org/datex-core?branch=refactor%2Fupdate-loop#1e5d00b6f758910a65b70e06caa0c3a87b7574a4"
 dependencies = [
  "proc-macro2",
  "quote",

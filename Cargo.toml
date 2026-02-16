@@ -1,6 +1,6 @@
 [package]
 edition      = "2024"
-name         = "blinky-embassy"
+name         = "datex-esp32-example"
 version      = "0.1.0"
 
 [dependencies]

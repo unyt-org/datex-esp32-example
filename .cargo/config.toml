@@ -10,3 +10,14 @@ target = "xtensa-esp32s3-none-elf"
 
 [unstable]
 build-std = ["alloc", "core"]
+
+
+# [patch."https://github.com/unyt-org/datex-embedded"]
+# datex-embedded = {path = "../datex-embedded",  features = ["esp32s3", "tcp-client"]}
+
+# [patch."https://github.com/unyt-org/datex-core"]
+# datex-core = {path = "../datex-core/crates/datex-core", default-features = false, features = [
+#     "embedded",
+#     "no_std", # FIXME: use default features, not no_std flag
+#     "allow_unsigned_blocks", # TODO: remove once crypto is fully implemented for embedded
+# ] }

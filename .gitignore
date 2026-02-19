@@ -7,3 +7,5 @@ target/
 *.pdb
 .env
 secrets.dx
+.cargo/config.toml
+firmware.bin

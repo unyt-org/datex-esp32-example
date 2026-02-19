@@ -7,15 +7,9 @@
             }
         }
     ],
-
-    // env: include ./secrets.dx,
-    // env: compile {
-    //     WIFI_SSID: #env.WIFI_SSID,
-    //     WIFI_PASSWORD: #env.WIFI_PASSWORD,
-    // }
-    // env: include @jonas.vault.wifi_credentials; // in github runner
     env: {
-        WIFI_SSID: "Kabelsalat",
-        WIFI_PASSWORD: "SafariVerbotsZone"
+        WIFI_SSID: "Wokwi-GUEST",
+        WIFI_PASSWORD: "",
+        WIFI_AUTH_METHOD: "None",
     }
 }

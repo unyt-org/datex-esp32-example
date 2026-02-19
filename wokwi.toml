@@ -1,4 +1,6 @@
+# Wokwi Configuration File
+# Reference: https://docs.wokwi.com/vscode/project-config
 [wokwi]
 version = 1
-gdbServerPort = 3333
-firmware = 'target/xtensa-esp32s3-none-elf/debug/blinky-embassy'
+firmware = 'firmware.bin'
+elf = 'target/xtensa-esp32s3-none-elf/release/datex-esp32-example'

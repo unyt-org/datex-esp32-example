@@ -17,7 +17,7 @@ To get started with this project, you will need to have Rust installed on your s
 	```bash
 	source "$HOME/export-esp.sh"
 	```
-
+4. Rename the file `.cargo/config.toml.example` to `.cargo/config.toml` and update the `target` field to match your installed toolchain.
 
 ## Run
 

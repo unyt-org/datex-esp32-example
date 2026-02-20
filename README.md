@@ -1,6 +1,27 @@
-# DATEX Core on ESP32 - Example Project
+# DATEX on ESP32 - Example Project
+> This is an example project demonstrating how to use the DATEX library on an ESP32 microcontroller. The project includes a simple application that initializes the DATEX library, and connects to a Wi-Fi network, and setup a TCP client interface to communicate with a DATEX server.
 
-## Using the Wokwi Simulator
+## Installation
+To get started with this project, you will need to have Rust installed on your system. You can install Rust using the official installer from the Rust website: https://www.rust-lang.org/tools/install
+
+## Toolchain
+1. Installing espup. This is a tool that simplifies installing and maintaining the components required to develop Rust applications for the Xtensia and RISC-V architectures.
+	```bash
+	cargo install espup
+	```
+2. Installing the necessary tool-chains
+	```bash
+	espup install --toolchain <your-desired-toolchain>`
+	```
+3. Setting up the environment variables for the toolchain. You can add the following line to your shell configuration file (e.g., `.bashrc`, `.zshrc`):
+	```bash
+	source "$HOME/export-esp.sh"
+	```
+
+
+## Run
+
+### Using the Wokwi Simulator
 
 1. Install the wowki CLI tool: `curl -L https://wokwi.com/ci/install.sh | sh`
 2. Generate a new Wokwi project: `wokwi-cli init`

@@ -30,10 +30,4 @@ datex-embedded = {git = "https://github.com/unyt-org/datex-embedded", branch = "
 opt-level = "s"
 
 [profile.release]
-codegen-units    = 1     # LLVM can perform better optimizations using a single thread
-debug            = 2
-debug-assertions = false
-incremental      = false
-lto              = 'fat'
-opt-level        = 's'
-overflow-checks  = false
+opt-level = "s"

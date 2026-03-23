@@ -21,7 +21,7 @@ embassy-executor = { version = "0.9.0", features = ["log"] }
 log = "0.4.27"
 esp-println = { version = "0.16.0", features = ["esp32s3", "log-04"] }
 
-datex-embedded = {git = "https://github.com/unyt-org/datex-embedded", branch = "refactor/update-loop", features = ["esp32s3", "tcp-client"]}
+datex-embedded = {git = "https://github.com/unyt-org/datex-embedded", branch = "main", features = ["esp32s3", "tcp-client"]}
 
 
 [profile.dev]

@@ -3,7 +3,7 @@
 
 use core::time::Duration;
 
-use datex_embedded::core::{runtime::Runtime, task::sleep};
+use datex_embedded::core::{task::sleep};
 use log::info;
 
 #[datex_embedded::main("../config.dx")]

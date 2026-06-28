@@ -2,5 +2,5 @@
 # Reference: https://docs.wokwi.com/vscode/project-config
 [wokwi]
 version = 1
-firmware = 'firmware.bin'
+firmware = 'target/xtensa-esp32s3-none-elf/release/datex-esp32-example'
 elf = 'target/xtensa-esp32s3-none-elf/release/datex-esp32-example'

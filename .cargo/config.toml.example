@@ -10,3 +10,6 @@ target = "xtensa-esp32s3-none-elf"
 
 [unstable]
 build-std = ["alloc", "core"]
+
+[patch.crates-io]
+datex-embedded = { path = "../datex-embedded" }

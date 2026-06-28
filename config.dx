@@ -1,11 +1,7 @@
 {
+    endpoint: @esp32,
     interfaces: [
-        {
-            type: "tcp-client",
-            config: {
-                address: "192.168.178.91:8042"
-            }
-        }
+        
     ],
     env: {
         WIFI_SSID: "Wokwi-GUEST",

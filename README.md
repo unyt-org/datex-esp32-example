@@ -48,3 +48,8 @@ https://www.rust-lang.org/tools/install
    ```
 4. Set the WOKWI_CLI_TOKEN environment variable with your Wokwi API token
 5. Run the Wokwi project in CLI: `wokwi-cli run` (paid license required?)
+
+
+---
+
+<sub>&copy; unyt 2026 • [unyt.org](https://unyt.org)</sub>

@@ -8,7 +8,7 @@ use log::info;
 
 #[datex_embedded::main("../config.dx")]
 async fn main(runtime: Runtime) {
-    info!("DATEX runtime version: {}", runtime.version);
+    info!("DATEX runtime version: {}", runtime.version());
 
     loop {
         // print com hub connection information every 5 seconds

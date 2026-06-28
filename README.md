@@ -49,6 +49,10 @@ https://www.rust-lang.org/tools/install
 4. Set the WOKWI_CLI_TOKEN environment variable with your Wokwi API token
 5. Run the Wokwi project in CLI: `wokwi-cli run` (paid license required?)
 
+### Using real target
+1. Connect your ESP32 device to your computer and identify the serial port it is connected to (e.g., `/dev/tty.usbserial-210` on macOS or `COM3` on Windows). 
+2. Build the project: `cargo build --release`
+3. Run `espflash flash target/xtensa-esp32s3-none-elf/release/datex-esp32-example --port /dev/tty.usbserial-210 --baud 406800`
 
 ---
 

@@ -5,7 +5,7 @@ version      = "0.1.0"
 
 [dependencies]
 esp-hal = { version = "1.0.0", features = [
-  "esp32s3",
+  "esp32",
   "log-04",
   "unstable",
   "psram"
@@ -14,13 +14,13 @@ esp-rtos = { version = "0.2.0", features = [
   "embassy",
   "esp-alloc",
   "esp-radio",
-  "esp32s3",
+  "esp32",
   "log-04",
 ] }
 embassy-executor = { version = "0.9.0", features = ["log"] }
 log = "0.4.27"
-esp-println = { version = "0.16.0", features = ["esp32s3", "log-04"] }
-datex-embedded = { version = "0.1.1", path = "../datex-embedded", features = ["esp32s3", "tcp-client"] } # FIXME move to { version = "0.1.1", features = ["esp32s3", "tcp-client"] }
+esp-println = { version = "0.16.0", features = ["esp32", "log-04"] }
+datex-embedded = { version = "0.1.1", path = "../datex-embedded", features = ["target_esp32", "tcp-client"] } # FIXME move to { version = "0.1.1", features = ["esp32", "tcp-client"] }
 
 
 [profile.dev]

@@ -51,8 +51,11 @@ https://www.rust-lang.org/tools/install
 
 ### Using real target
 1. Connect your ESP32 device to your computer and identify the serial port it is connected to (e.g., `/dev/tty.usbserial-210` on macOS or `COM3` on Windows). 
-2. Build the project: `cargo build --release`
-3. Run `espflash flash target/xtensa-esp32s3-none-elf/release/datex-esp32-example --port /dev/tty.usbserial-210 --baud 406800`
+2. Build the project: `cargo build --release --features target_esp32s3`
+3. Flash and run the project on the ESP32 device using the following command:
+```bash
+espflash flash target/xtensa-esp32s3-none-elf/release/datex-esp32-example --baud 406800 -M -T partitions.csv --port /dev/tty.usbserial-210
+```
 
 ---
 

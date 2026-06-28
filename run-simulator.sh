@@ -2,7 +2,7 @@
 set -e
 
 # Build the Rust project for ESP32-S3
-cargo build --release --target xtensa-esp32s3-none-elf
+cargo build --release --target xtensa-esp32s3-none-elf --features target_esp32s3
 
 # Save firmware image with espflash
 espflash save-image \

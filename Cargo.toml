@@ -17,7 +17,7 @@ esp-rtos = { version = "0.3.0", features = [
 embassy-executor = { version = "0.10.0", features = ["log"] }
 log = "0.4.27"
 esp-println = { version = "0.17.0", features = ["log-04"] }
-datex-embedded = { version = "0.1.1", path = "../datex-embedded", features = [ "tcp-client"] } # FIXME move to { version = "0.1.1", features = ["esp32s3", "tcp-client"] }
+datex-embedded = { version = "0.1.1", git = "https://github.com/unyt-org/datex-embedded", branch="release/0.1.1", features = [ "tcp-client"] } # FIXME move to { version = "0.1.1", features = ["esp32s3", "tcp-client"] }
 
 [features]
 target_esp32 = ["esp-hal/esp32", "esp-rtos/esp32", "esp-println/esp32", "datex-embedded/target_esp32"]

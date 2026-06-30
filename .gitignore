@@ -9,3 +9,4 @@ target/
 secrets.dx
 .cargo/config.toml
 firmware.bin
+config.*.dx

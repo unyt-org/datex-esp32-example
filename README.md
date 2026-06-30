@@ -51,12 +51,34 @@ https://www.rust-lang.org/tools/install
 
 ### Using real target
 1. Connect your ESP32 device to your computer and identify the serial port it is connected to (e.g., `/dev/tty.usbserial-210` on macOS or `COM3` on Windows). 
-2. Build the project: `cargo build --release --features target_esp32s3`
-3. Flash and run the project on the ESP32 device using the following command:
-```bash
-espflash flash target/xtensa-esp32s3-none-elf/release/datex-esp32-example --baud 406800 -M -T partitions.csv --port /dev/tty.usbserial-210
-```
+2. Build and flash the project to your ESP32 device using the following command:
+   ```bash
+   cargo espflash flash \
+      --release \
+      --partition-table partitions.csv \
+      --monitor \
+      --features <esp-target> \
+      --chip esp32s3 \
+      --port /dev/<port>
+   ```
+   Replace `<esp-target>` with the appropriate target for your ESP32 device (e.g., `target_esp32` for ESP32, `target_esp32s3` for ESP32-S3, etc.) and `<port>` with the serial port your device is connected to. Make sure to use the correct chip type in the `--chip` option.
 
+### Configuration
+The `config.dx` file contains the DATEX endpoint configuration and Wi-Fi credentials. Update the `WIFI_SSID`, `WIFI_PASSWORD`, and `WIFI_AUTH_METHOD` fields with your Wi-Fi network information.
+
+```rust
+{
+    endpoint: @esp32,
+    interfaces: [
+       // your interfaces here 
+    ],
+    env: {
+        WIFI_SSID: "ssid",
+        WIFI_PASSWORD: "****",
+        WIFI_AUTH_METHOD: "Wpa",
+    }
+}
+```
 ---
 
 <sub>&copy; unyt 2026 • [unyt.org](https://unyt.org)</sub>

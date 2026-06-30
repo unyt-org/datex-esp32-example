@@ -49,6 +49,12 @@ https://www.rust-lang.org/tools/install
 4. Set the WOKWI_CLI_TOKEN environment variable with your Wokwi API token
 5. Run the Wokwi project in CLI: `wokwi-cli run` (paid license required?)
 
+### Building for specific ESP32 target
+Build the project for your specific ESP32 target using the following command, e.g. for Esp32s3:
+```bash
+cargo build --features target_esp32s3 --target xtensa-esp32s3-none-elf --release
+```
+
 ### Using real target
 1. Connect your ESP32 device to your computer and identify the serial port it is connected to (e.g., `/dev/tty.usbserial-210` on macOS or `COM3` on Windows). 
 2. Run `cargo flash-esp32`, `flash-esp32s3`, or `flash-esp32c3` depending on your ESP32 device. This will build the project and flash it to your ESP32 device. Make sure to use the correct command for your specific ESP32 variant.

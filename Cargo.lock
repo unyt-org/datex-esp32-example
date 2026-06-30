@@ -525,7 +525,7 @@ dependencies = [
 [[package]]
 name = "datex-embedded"
 version = "0.1.1"
-source = "git+https://github.com/unyt-org/datex-embedded?branch=release%2F0.1.1#05ae54ac3cc00fb0f25bf2a83d03ae3211ddd415"
+source = "git+https://github.com/unyt-org/datex-embedded?branch=release%2F0.1.1#949dc813ea7a26f928c55b2b76bf3f345c848ea2"
 dependencies = [
  "datex-core",
  "datex-embedded-macros",
@@ -559,7 +559,7 @@ dependencies = [
 [[package]]
 name = "datex-embedded-macros"
 version = "0.0.1"
-source = "git+https://github.com/unyt-org/datex-embedded?branch=release%2F0.1.1#05ae54ac3cc00fb0f25bf2a83d03ae3211ddd415"
+source = "git+https://github.com/unyt-org/datex-embedded?branch=release%2F0.1.1#949dc813ea7a26f928c55b2b76bf3f345c848ea2"
 dependencies = [
  "datex-core",
  "datex-macro-utils",

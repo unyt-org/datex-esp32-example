@@ -2,7 +2,7 @@
 #![no_main]
 
 use core::time::Duration;
-
+use datex_embedded::core::runtime::Runtime;
 use datex_embedded::core::{task::sleep};
 use log::info;
 

@@ -1,0 +1,9 @@
+{
+  "name": "esp32c2",
+  "build": {
+    "dockerfile": "Dockerfile"
+  },
+  "remoteUser": "esp",
+  "workspaceMount": "source=${localWorkspaceFolder},target=/home/esp/workspace,type=bind,consistency=cached",
+  "workspaceFolder": "/home/esp/workspace/"
+}

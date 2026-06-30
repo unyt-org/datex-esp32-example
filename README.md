@@ -51,6 +51,8 @@ https://www.rust-lang.org/tools/install
 
 ### Using real target
 1. Connect your ESP32 device to your computer and identify the serial port it is connected to (e.g., `/dev/tty.usbserial-210` on macOS or `COM3` on Windows). 
+2. Run `cargo flash-esp32`, `flash-esp32s3`, or `flash-esp32c3` depending on your ESP32 device. This will build the project and flash it to your ESP32 device. Make sure to use the correct command for your specific ESP32 variant.
+<!--
 2. Build and flash the project to your ESP32 device using the following command:
    ```bash
    cargo espflash flash \
@@ -62,6 +64,7 @@ https://www.rust-lang.org/tools/install
       --port /dev/<port>
    ```
    Replace `<esp-target>` with the appropriate target for your ESP32 device (e.g., `target_esp32` for ESP32, `target_esp32s3` for ESP32-S3, etc.) and `<port>` with the serial port your device is connected to. Make sure to use the correct chip type in the `--chip` option.
+-->
 
 ### Configuration
 The `config.dx` file contains the DATEX endpoint configuration and Wi-Fi credentials. Update the `WIFI_SSID`, `WIFI_PASSWORD`, and `WIFI_AUTH_METHOD` fields with your Wi-Fi network information.

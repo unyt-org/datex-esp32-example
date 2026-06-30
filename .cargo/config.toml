@@ -1,0 +1,48 @@
+[alias]
+flash-esp32 = [
+  "espflash", "flash",
+  "--release",
+  "--target", "xtensa-esp32-none-elf",
+  "--features", "target_esp32",
+  "--chip", "esp32",
+  "--partition-table", "partitions.csv",
+  "--monitor",
+]
+
+flash-esp32s3 = [
+  "espflash", "flash",
+  "--release",
+  "--target", "xtensa-esp32s3-none-elf",
+  "--features", "target_esp32s3",
+  "--chip", "esp32s3",
+  "--partition-table", "partitions.csv",
+  "--monitor",
+]
+
+flash-esp32c2 = [
+  "espflash", "flash",
+  "--release",
+  "--target", "riscv32imc-unknown-none-elf",
+  "--features", "target_esp32c2",
+  "--chip", "esp32c2",
+  "--partition-table", "partitions.csv",
+  "--monitor",
+]
+
+[target.xtensa-esp32-none-elf]
+rustflags = [
+  "-C", "link-arg=-nostartfiles",
+]
+
+[target.xtensa-esp32s3-none-elf]
+rustflags = [
+  "-C", "link-arg=-nostartfiles",
+]
+
+[target.riscv32imc-unknown-none-elf]
+rustflags = [
+  "-C", "link-arg=-nostartfiles",
+]
+
+[unstable]
+build-std = ["alloc", "core"]

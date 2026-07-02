@@ -22,7 +22,7 @@ jobs:
       matrix:
         action:
           - command: build
-            args: --release
+            args: --features target_esp32s3 --target xtensa-esp32s3-none-elf --release
           - command: fmt
             args: --all -- --check
           - command: clippy

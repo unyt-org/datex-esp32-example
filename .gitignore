@@ -1,6 +1,5 @@
 debug/
 target/
-.vscode/
 .zed/
 .helix/
 **/*.rs.bk

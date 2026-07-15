@@ -7,6 +7,7 @@ version      = "0.1.0"
 esp-hal = { version = "1.1.1", features = [
   "log-04",
   "unstable",
+  "esp32s3",
 ] }
 esp-rtos = { version = "0.3.0", features = [
   "embassy",
@@ -17,7 +18,7 @@ esp-rtos = { version = "0.3.0", features = [
 embassy-executor = { version = "0.10.0", features = ["log"] }
 log = "0.4.27"
 esp-println = { version = "0.17.0", features = ["log-04"] }
-datex-embedded = { version = "0.0.1", features = [ "tcp-client"] } # , git = "https://github.com/unyt-org/datex-embedded"
+datex-embedded = { path = "../datex-embedded/crates/datex-embedded", features = [ "tcp-client"] } # , git = "https://github.com/unyt-org/datex-embedded"
 
 [features]
 target_esp32 = ["esp-hal/esp32", "esp-rtos/esp32", "esp-println/esp32", "datex-embedded/target_esp32"]

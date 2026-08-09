@@ -8,3 +8,4 @@ target/
 secrets.dx
 firmware.bin
 config.*.dx
+.DS_Store

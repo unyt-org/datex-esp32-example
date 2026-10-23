@@ -14,22 +14,18 @@ flash-esp32 = [
   "--monitor",
 ]
 build-image-esp32 = [
-  "espflash",
-  "save-image",
-  "--release",
-  "--target",
-  "xtensa-esp32-none-elf",
-  "--features",
-  "target_esp32",
-  "--chip",
-  "esp32",
-  "--partition-table",
-  "partitions.csv",
-  "--bin",
-  "datex-esp32-example",
-  "firmware.bin",
+    "espflash",
+    "save-image",
+    "--release",
+    "--target", "xtensa-esp32-none-elf",
+    "--features", "target_esp32",
+    "--chip", "esp32",
+    "--merge",
+    "--flash-size", "4mb",
+    "--partition-table", "partitions.csv",
+    "--bin", "datex-esp32-example",
+    "firmware.bin",
 ]
-
 
 flash-esp32s3 = [
   "espflash",
@@ -45,21 +41,19 @@ flash-esp32s3 = [
   "partitions.csv",
   "--monitor",
 ]
+
 build-image-esp32s3 = [
-  "espflash",
-  "save-image",
-  "--release",
-  "--target",
-  "xtensa-esp32s3-none-elf",
-  "--features",
-  "target_esp32s3",
-  "--chip",
-  "esp32s3",
-  "--partition-table",
-  "partitions.csv",
-  "--bin",
-  "datex-esp32-example",
-  "firmware.bin",
+    "espflash",
+    "save-image",
+    "--release",
+    "--target", "xtensa-esp32s3-none-elf",
+    "--features", "target_esp32s3",
+    "--chip", "esp32s3",
+    "--merge",
+    "--flash-size", "4mb",
+    "--partition-table", "partitions.csv",
+    "--bin", "datex-esp32-example",
+    "firmware.bin",
 ]
 
 
@@ -79,20 +73,17 @@ flash-esp32c2 = [
 ]
 
 build-image-esp32c2 = [
-  "espflash",
-  "save-image",
-  "--release",
-  "--target",
-  "riscv32imc-unknown-none-elf",
-  "--features",
-  "target_esp32c2",
-  "--chip",
-  "esp32c2",
-  "--partition-table",
-  "partitions.csv",
-  "--bin",
-  "datex-esp32-example",
-  "firmware.bin",
+    "espflash",
+    "save-image",
+    "--release",
+    "--target", "riscv32imc-unknown-none-elf",
+    "--features", "target_esp32c2",
+    "--chip", "esp32c2",
+    "--merge",
+    "--flash-size", "4mb",
+    "--partition-table", "partitions.csv",
+    "--bin", "datex-esp32-example",
+    "firmware.bin",
 ]
 
 [target.xtensa-esp32-none-elf]

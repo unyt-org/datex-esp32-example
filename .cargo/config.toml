@@ -97,9 +97,3 @@ rustflags = ["-C", "link-arg=-nostartfiles"]
 
 [unstable]
 build-std = ["alloc", "core"]
-
-[patch.crates-io]
-datex-core = { path = "../datex/crates/datex-core", default-features = false }
-datex-crypto-facade = { path = "../datex/crates/datex-crypto-facade" }
-datex-macro-utils = { path = "../datex/crates/datex-macro-utils" }
-datex-embedded = { path = "../datex-embedded/crates/datex-embedded" }

@@ -5,12 +5,10 @@
 extern crate alloc;
 
 use core::time::Duration;
-use datex_embedded::core::macros::Datex;
 use datex_embedded::core::runtime::Runtime;
 use datex_embedded::core::task::sleep;
 use datex_embedded::core::traits::convert_value::ConvertValue;
 use datex_embedded::esp::context::Esp32Context;
-use esp_hal::gpio::{Io, Level, Output, OutputConfig, OutputPin};
 use log::info;
 
 #[datex_embedded::main("../config.dx")]

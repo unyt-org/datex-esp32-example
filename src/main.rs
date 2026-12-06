@@ -13,8 +13,7 @@ use log::info;
 
 #[datex_embedded::main("../config.dx")]
 async fn main(runtime: Runtime, ctx: Esp32Context) {
-    info!("DATEX runtime version: {}", runtime.version());
-    info!("ctx: {:?}", ctx);
+    info!("Endpoint: {:?}", runtime.endpoint());
 
     loop {
         // print com hub connection information every 5 seconds

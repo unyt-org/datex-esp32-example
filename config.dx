@@ -1,12 +1,11 @@
 {
-    endpoint: @esp32,
     interfaces: [
         {
-            type: "tcp-client",
+            type: "websocket-client",
             config: {
-                address: "192.168.178.91:8042"
+                url: "wss://example.unyt.land"
             },
-            priority: #None,
+            priority: #Priority(1u16)
         }
     ],
     env: {

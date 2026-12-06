@@ -17,7 +17,7 @@ esp-rtos = { version = "0.3.0", features = [
 embassy-executor = { version = "0.10.0", features = ["log"] }
 log = "0.4.27"
 esp-println = { version = "0.17.0", features = ["log-04"] }
-datex-embedded = { version = "0.0.2", features = ["tcp-client", "esp_shared"] } # , git = "https://github.com/unyt-org/datex-embedded"
+datex-embedded = { version = "0.0.2", features = ["websocket-client-tls", "esp_shared"] } # , git = "https://github.com/unyt-org/datex-embedded"
 
 [features]
 target_esp32 = ["esp-hal/esp32", "esp-rtos/esp32", "esp-println/esp32", "datex-embedded/target_esp32"]

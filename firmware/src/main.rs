@@ -5,10 +5,7 @@
 extern crate alloc;
 
 use core::time::Duration;
-use datex_embedded::core::runtime::Runtime;
 use datex_embedded::core::task::sleep;
-use datex_embedded::core::traits::convert_value::ConvertValue;
-use datex_embedded::esp::context::Esp32Context;
 
 use esp_hal::gpio::{Level, Output, OutputConfig};
 use esp_hal::i2c::master::{Config, I2c};

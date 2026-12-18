@@ -1,8 +1,7 @@
 #![no_std]
 use core::result::Result;
-use esp_hal::gpio::{Level, Output, OutputConfig};
-use esp_hal::i2c::master::{Config, I2c};
 use esp_hal::DriverMode;
+use esp_hal::i2c::master::I2c;
 use log::info;
 
 const INA219_ADDR: u8 = 0x40; // default

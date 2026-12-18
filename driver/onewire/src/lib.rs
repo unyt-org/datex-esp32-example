@@ -40,6 +40,12 @@ impl RomSearch {
     }
 }
 
+impl Default for RomSearch {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 pub struct Onewire<'f> {
     pin: Flex<'f>,
     delay: Delay,

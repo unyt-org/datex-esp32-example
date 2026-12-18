@@ -1,2 +1,2 @@
 [toolchain]
-channel = "esp32s3-1.95.0.0"
+channel = "esp"

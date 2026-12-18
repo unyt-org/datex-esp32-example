@@ -5,6 +5,42 @@ use esp_hal::{
 };
 use log::info;
 
+mod timing {
+    // analyzer complains when using "µ" in upper-case names...
+    pub const RESET_PULSE_US: u32 = 480;
+    pub const AWAIT_PRESENCE_US: u32 = 70;
+    pub const RESET_RECOVERY_US: u32 = 410;
+
+    pub const WRITE_1_DLOW_US: u32 = 2;
+    pub const WRITE_1_RECOVERY_US: u32 = 68;
+
+    pub const WRITE_0_DLOW_US: u32 = 61;
+    pub const WRITE_0_RECOVERY_US: u32 = 9;
+
+    pub const READ_INITIALISATION_DLOW_US: u32 = 2;
+    pub const READ_AWAIT_US: u32 = 10;
+    pub const READ_RECOVERY_US: u32 = 58;
+}
+
+mod cmds {
+    pub const ROM_SEARCH: u8 = 0xF0;
+    pub const ROM_READ: u8 = 0x33;
+    pub const ROM_MATCH: u8 = 0x55;
+    pub const ROM_SKIP: u8 = 0xCC; // broadcast
+
+    // maybe put this into mod ds18b20?
+    pub const CONVERT_T: u8 = 0x44;
+    pub const SCRATCHPAD_READ: u8 = 0xBE;
+    pub const POWER_SUPPLY_READ: u8 = 0xB4;
+}
+
+mod ds18b20 {
+    pub const FAMILIY_CODE: u8 = 0x28;
+    pub const SCRATCHPAD_SIZE: usize = 9;
+
+    pub const CONVERSION_TIME_12BITRES_MS: u32 = 750;
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OnewireError {
     CrcMismatch,
@@ -19,7 +55,7 @@ impl RomAddress {
     }
 
     pub fn is_ds18b20(&self) -> bool {
-        self.family_code() == 0x28
+        self.family_code() == ds18b20::FAMILIY_CODE
     }
 }
 
@@ -88,15 +124,15 @@ impl<'d> Onewire<'d> {
     pub fn reset(&mut self) -> Result<(), OnewireError> {
         // reset pulse at least 480µs
         self.drive_low();
-        self.delay.delay_micros(480);
+        self.delay.delay_micros(timing::RESET_PULSE_US);
 
         // release and wait for presence response
         self.release();
-        self.delay.delay_micros(70);
+        self.delay.delay_micros(timing::AWAIT_PRESENCE_US);
 
         let presence = !self.read_level();
 
-        self.delay.delay_micros(410);
+        self.delay.delay_micros(timing::RESET_RECOVERY_US);
 
         if presence {
             // info!("Onewire device detected");
@@ -112,29 +148,29 @@ impl<'d> Onewire<'d> {
 
         if bit {
             // write 1: short low pulse
-            self.delay.delay_micros(2);
+            self.delay.delay_micros(timing::WRITE_1_DLOW_US);
             self.release();
-            self.delay.delay_micros(68);
+            self.delay.delay_micros(timing::WRITE_1_RECOVERY_US);
         } else {
             // write 0: long low pulse
-            self.delay.delay_micros(61);
+            self.delay.delay_micros(timing::WRITE_0_DLOW_US);
             self.release();
-            self.delay.delay_micros(9);
+            self.delay.delay_micros(timing::WRITE_0_RECOVERY_US);
         }
     }
 
     pub fn read_bit(&mut self) -> bool {
         // init read slot
         self.drive_low();
-        self.delay.delay_micros(2);
+        self.delay.delay_micros(timing::READ_INITIALISATION_DLOW_US);
 
         self.release();
-        self.delay.delay_micros(10);
+        self.delay.delay_micros(timing::READ_AWAIT_US);
 
         let bit = self.read_level();
 
         // coplete the time slot
-        self.delay.delay_micros(58);
+        self.delay.delay_micros(timing::READ_RECOVERY_US);
 
         bit
     }
@@ -182,7 +218,10 @@ impl<'d> Onewire<'d> {
     }
 
     // reads scratchpad (multi device bus)
-    pub fn read_scratchpad(&mut self, address: RomAddress) -> Result<[u8; 9], OnewireError> {
+    pub fn read_scratchpad(
+        &mut self,
+        address: RomAddress,
+    ) -> Result<[u8; ds18b20::SCRATCHPAD_SIZE], OnewireError> {
         // byte: meaning
         // 0..1: temperature (LSB, MSB)
         // 2:    TH alarm
@@ -191,13 +230,13 @@ impl<'d> Onewire<'d> {
         // 5..7: Reserved
         // 8:    CRC
         self.reset()?;
-        self.write_byte(0x55); // match rom
+        self.write_byte(cmds::ROM_MATCH);
         for byte in address.0 {
             self.write_byte(byte);
         }
 
-        self.write_byte(0xBE); // read scratchpad
-        let mut scratchpad = [0u8; 9];
+        self.write_byte(cmds::SCRATCHPAD_READ);
+        let mut scratchpad = [0u8; ds18b20::SCRATCHPAD_SIZE];
         for byte in scratchpad.iter_mut() {
             *byte = self.read_byte();
         }
@@ -213,7 +252,7 @@ impl<'d> Onewire<'d> {
         Ok(scratchpad)
     }
 
-    pub fn decode_temperature(scratchpad: &[u8; 9]) -> f32 {
+    pub fn decode_temperature(scratchpad: &[u8; ds18b20::SCRATCHPAD_SIZE]) -> f32 {
         let raw = i16::from_le_bytes([scratchpad[0], scratchpad[1]]);
 
         raw as f32 / 16.0
@@ -225,11 +264,12 @@ impl<'d> Onewire<'d> {
     ) -> Result<[f32; N], OnewireError> {
         self.reset()?;
         // broadcast
-        self.write_byte(0xCC);
+        self.write_byte(cmds::ROM_SKIP);
         // convert temperature
-        self.write_byte(0x44);
+        self.write_byte(cmds::CONVERT_T);
 
-        self.delay.delay_millis(750);
+        self.delay
+            .delay_millis(ds18b20::CONVERSION_TIME_12BITRES_MS);
 
         let mut temperatures = [0.0; N];
         for (index, address) in addresses.iter().enumerate() {
@@ -249,16 +289,16 @@ impl<'d> Onewire<'d> {
         self.reset()?;
 
         // broadcast
-        self.write_byte(0xCC);
+        self.write_byte(cmds::ROM_SKIP);
 
-        self.write_byte(0xB4);
+        self.write_byte(cmds::POWER_SUPPLY_READ);
         Ok(self.read_bit())
     }
 
     // assumes single device
     pub fn read_rom(&mut self) -> Result<RomAddress, OnewireError> {
         self.reset()?;
-        self.write_byte(0x33);
+        self.write_byte(cmds::ROM_READ);
 
         let mut address = [0u8; 8];
         for byte in address.iter_mut() {
@@ -291,7 +331,7 @@ impl<'d> Onewire<'d> {
             Err(err) => return Err(err),
         }
 
-        self.write_byte(0xF0); // search rom
+        self.write_byte(cmds::ROM_SEARCH); // search rom
 
         let mut address = search.address;
         let mut last_zero = 0u8;
@@ -365,6 +405,7 @@ impl<'d> Onewire<'d> {
 
         let mut rom_search = RomSearch::new();
         let mut idx = 0usize;
+        // FIXME: check out of bounds
         while let Some(address) = self.search_next_addr(&mut rom_search)? {
             info!("Device found at: {:?}", address);
             if address.is_ds18b20() {

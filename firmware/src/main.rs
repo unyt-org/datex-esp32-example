@@ -40,7 +40,6 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
     let mut onewire = Onewire::new(ctx.peripherals.GPIO4); // A3
     const EXPECTED_SENSORS: usize = 2;
     let mut temp_sensors: Option<[RomAddress; EXPECTED_SENSORS]> = None;
-    let mut temperatures = [0.0; EXPECTED_SENSORS];
 
     loop {
         sleep(Duration::from_secs(5)).await;

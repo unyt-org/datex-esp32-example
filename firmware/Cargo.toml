@@ -17,7 +17,7 @@ esp-rtos = { version = "0.3.0", features = [
 embassy-executor = { version = "0.10.0", features = ["log"] }
 log = "0.4.27"
 esp-println = { version = "0.17.0", features = ["log-04"] }
-datex-embedded = { path = "../../datex-embedded/crates/datex-embedded/", features = ["websocket-client-tls", "esp_shared"] } # , git = "https://github.com/unyt-org/datex-embedded"
+datex-embedded = { version = "0.0.2", features = ["websocket-client-tls", "esp_shared"] } # , git = "https://github.com/unyt-org/datex-embedded"
 ina219 = { path = "../driver/ina219/" }
 onewire = { path = "../driver/onewire/" }
 

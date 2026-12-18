@@ -3,14 +3,14 @@
         {
             type: "websocket-client",
             config: {
-              url: "ws://172.20.10.7:8043"
+                url: "wss://example.unyt.land"
             },
-            priority: #Priority(1u16),
-        },
+            priority: #Priority(1u16)
+        }
     ],
     env: {
-        WIFI_SSID: "jPhone",
-        WIFI_PASSWORD: "SomeP@ssw0rd",
-        WIFI_AUTH_METHOD: "Wpa2Personal",
+        WIFI_SSID: "Wokwi-GUEST",
+        WIFI_PASSWORD: "",
+        WIFI_AUTH_METHOD: "None",
     }
 }

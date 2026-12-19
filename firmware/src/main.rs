@@ -7,6 +7,7 @@ extern crate alloc;
 use core::time::Duration;
 use datex_embedded::core::task::sleep;
 
+use esp_hal::analog::adc::{Adc, AdcConfig, Attenuation};
 use esp_hal::gpio::{Level, Output, OutputConfig};
 use esp_hal::i2c::master::{Config, I2c};
 use log::info;
@@ -32,6 +33,12 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
 
     ina.calibrate(CALIBRATION_VAL);
 
+    let mut adc1_config = AdcConfig::new();
+    // attenuation 11dB: 0mV ~ 3100mV
+    let mut ldr_pin = adc1_config.enable_pin(ctx.peripherals.GPIO1, Attenuation::_11dB); // A0
+    let mut adc1 = Adc::new(ctx.peripherals.ADC1, adc1_config);
+    let mut light_raw: u16 = 0;
+
     let mut led = Output::new(ctx.peripherals.GPIO5, Level::Low, OutputConfig::default()); // D2
 
     let mut onewire = Onewire::new(ctx.peripherals.GPIO4); // A3
@@ -41,6 +48,9 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
     loop {
         sleep(Duration::from_secs(5)).await;
         led.set_high();
+
+        light_raw = adc1.read_blocking(&mut ldr_pin);
+        info!("LDR raw ADC: {:?}", light_raw);
 
         ina.read_measurements().log();
 

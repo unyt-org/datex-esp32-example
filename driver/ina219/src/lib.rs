@@ -13,7 +13,7 @@ const REG_CURRENT: u8 = 0x04;
 const REG_CALIBRATION: u8 = 0x05;
 
 pub const CALIBRATION_VAL: u16 = 40960;
-const CURRENT_LSB_A: f32 = 0.00001;
+const CURRENT_LSB_A: f32 = 0.04096 / CALIBRATION_VAL as f32;
 const BUS_VOLT_LSB_V: f32 = 0.004;
 const SHUNT_VOLT_LSB_V: f32 = 0.00001; // 10 µV
 
@@ -27,10 +27,10 @@ pub struct Measurements {
 
 impl Measurements {
     pub fn log(&self) {
-        info!("INA bus voltage:   {:?} V", self.bus_voltage_v);
-        info!("INA shunt voltage: {:?} V", self.shunt_voltage_v);
-        info!("INA current:       {:?} A", self.current_a);
-        info!("INA resistance:    {:?} Ohm", self.resistance_ohm);
+        info!("INA bus voltage:   {:.4} V", self.bus_voltage_v);
+        info!("INA shunt voltage: {:.4} V", self.shunt_voltage_v);
+        info!("INA current:       {:.4} A", self.current_a);
+        info!("INA resistance:    {:.4} Ohm", self.resistance_ohm);
     }
 }
 

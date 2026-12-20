@@ -702,6 +702,7 @@ dependencies = [
  "esp-rtos",
  "ina219",
  "log",
+ "mfrc522",
  "onewire",
 ]
 
@@ -2778,6 +2779,14 @@ name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
+
+[[package]]
+name = "mfrc522"
+version = "0.0.1"
+dependencies = [
+ "esp-hal",
+ "log",
+]
 
 [[package]]
 name = "modular-bitfield"

@@ -20,6 +20,7 @@ esp-println = { version = "0.17.0", features = ["log-04"] }
 datex-embedded = { version = "0.0.2", features = ["websocket-client-tls", "esp_shared"] } # , git = "https://github.com/unyt-org/datex-embedded"
 ina219 = { path = "../driver/ina219/" }
 onewire = { path = "../driver/onewire/" }
+mfrc522 = { path = "../driver/mfrc522/" }
 
 [features]
 target_esp32 = ["esp-hal/esp32", "esp-rtos/esp32", "esp-println/esp32", "datex-embedded/target_esp32"]

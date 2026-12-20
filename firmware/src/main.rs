@@ -21,20 +21,33 @@ use log::info;
 use onewire::{Onewire, RomAddress};
 
 mod regs {
-    pub const COMMAND: u8 = 0x01;
-    pub const COM_IRQ: u8 = 0x04;
-    pub const ERROR: u8 = 0x06;
-    pub const FIFO_DATA: u8 = 0x09;
-    pub const FIFO_LEVEL: u8 = 0x0A;
-    pub const BIT_FRAMING: u8 = 0x0D;
-    pub const TX_CONTROL: u8 = 0x14;
-    pub const VERSION: u8 = 0x37;
+    // mfrc522 register addresses
+    pub const COMMAND: u8 = 0x01; // cmd execution
+    pub const COM_IRQ: u8 = 0x04; // communication interrupt flags
+    pub const ERROR: u8 = 0x06; // error flags
+    pub const FIFO_DATA: u8 = 0x09; // FIFO data i/o
+    pub const FIFO_LEVEL: u8 = 0x0A; // FIFO occupancy and flush
+    pub const BIT_FRAMING: u8 = 0x0D; // bit framing and start send
+    pub const TX_CONTROL: u8 = 0x14; // antenna driver enable
+    pub const VERSION: u8 = 0x37; // chip version info
 
-    pub const PCD_IDLE: u8 = 0x00;
-    pub const PCD_TRANSCEIVE: u8 = 0x0C;
+    // PCD (proximity coupling device) cmds
+    pub const PCD_IDLE: u8 = 0x00; // stop command execution
+    pub const PCD_TRANSCEIVE: u8 = 0x0C; // transmit and receive
 
-    pub const PICC_REQEA: u8 = 0x26;
-    pub const PICC_ANTICOLL_CL1: u8 = 0x93;
+    // PICC (proximity integrade circuit card) cmds
+    pub const PICC_REQA: u8 = 0x26; // request idle cards
+    pub const PICC_ANTICOLL_CL1: u8 = 0x93; // cascade level 1 anticollision
+
+    // timer config
+    pub const T_MODE: u8 = 0x2A;
+    pub const T_PRESCALER: u8 = 0x2B;
+    pub const T_RELOAD_H: u8 = 0x2C;
+    pub const T_RELOAD_L: u8 = 0x2D;
+
+    // crc preset and ask modulation
+    pub const RF_MODE: u8 = 0x11;
+    pub const RF_TX_ASK: u8 = 0x15;
 }
 
 struct Mfrc522;
@@ -72,16 +85,17 @@ impl Mfrc522 {
         Self::write_reg(spi, cs, regs::COMMAND, 0x0F);
 
         // timer config
-        Self::write_reg(spi, cs, 0x2A, 0x8D);
-        Self::write_reg(spi, cs, 0x2B, 0x3E);
-        Self::write_reg(spi, cs, 0x2A, 30);
-        Self::write_reg(spi, cs, 0x2A, 0);
+        // 0x8D automatic timer start on transmission and configs prescaler
+        Self::write_reg(spi, cs, regs::T_MODE, 0x8D);
+        Self::write_reg(spi, cs, regs::T_PRESCALER, 0x3E);
+        // H/L = 30/0 ~> timer reload value of 7680?
+        Self::write_reg(spi, cs, regs::T_RELOAD_H, 30);
+        Self::write_reg(spi, cs, regs::T_RELOAD_L, 0);
 
         // crc preset
-        Self::write_reg(spi, cs, 0x11, 0x3D);
-
+        Self::write_reg(spi, cs, regs::RF_MODE, 0x3D);
         // ask modulation
-        Self::write_reg(spi, cs, 0x15, 0x40);
+        Self::write_reg(spi, cs, regs::RF_TX_ASK, 0x40);
 
         // enable antenna
         let tx_control = Self::read_reg(spi, cs, regs::TX_CONTROL);
@@ -122,30 +136,34 @@ impl Mfrc522 {
         Self::set_bits(spi, cs, regs::BIT_FRAMING, 0x80);
 
         // wait for completion with timeout
-        let mut complete = false;
-        for _ in 0..10_000 {
-            let irq = Self::read_reg(spi, cs, regs::COM_IRQ);
-            if irq & 0x30 != 0 {
-                complete = true;
-                break;
-            }
+        // closure to ensure transceive operation is always properly stopped
+        let result = (|| {
+            for _ in 0..10_000 {
+                let irq = Self::read_reg(spi, cs, regs::COM_IRQ);
 
-            if irq & 0x02 != 0 {
-                return Err("mfrc522 communication error");
+                // RxIRq or IdleIRq
+                if irq & 0x30 != 0 {
+                    let error = Self::read_reg(spi, cs, regs::ERROR);
+                    if error & 0x1B != 0 {
+                        return Err("mfrc522 protocol error");
+                    }
+                    return Ok(());
+                }
+
+                // TimerIrq - timer expired
+                if irq & 0x01 != 0 {
+                    return Err("mfrc522 timeout");
+                }
             }
-        }
+            Err("mfrc522 polling timeout")
+        })();
 
         // stop sending
         Self::clear_bits(spi, cs, regs::BIT_FRAMING, 0x80);
+        Self::write_reg(spi, cs, regs::COMMAND, regs::PCD_IDLE);
+        // call result closure
+        result?;
 
-        if !complete {
-            return Err("mfrcs timeout");
-        }
-
-        let error = Self::read_reg(spi, cs, regs::ERROR);
-        if error & 0x1B != 0 {
-            return Err("mfrc522 protocol error");
-        }
         let count = Self::read_reg(spi, cs, regs::FIFO_LEVEL) as usize;
         if count > response.len() {
             return Err("response buffer too small");
@@ -161,13 +179,13 @@ impl Mfrc522 {
         // wake up cards in the field
         let mut atqa = [0u8; 2];
 
-        let count = Self::transceive(spi, cs, &[regs::PICC_REQEA], 7, &mut atqa)?;
+        let count = Self::transceive(spi, cs, &[regs::PICC_REQA], 7, &mut atqa)?;
 
         if count != 2 {
             return Err("invalid atqa response");
         }
 
-        // Anticollision, cascade lvl 1
+        // anticollision, cascade lvl 1
         let mut response = [0u8; 5];
 
         let count = Self::transceive(spi, cs, &[regs::PICC_ANTICOLL_CL1, 0x20], 0, &mut response)?;
@@ -237,10 +255,6 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
     let mut rfid_rst = Output::new(ctx.peripherals.GPIO18, Level::High, OutputConfig::default()); // D9
     let mut mfrc_version: u8 = 0;
 
-    /*
-    let address = 0x80 | ((regs::VERSION << 1) & 0x7E);
-    let mut frame = [address, 0x00];
-    */
     let version = Mfrc522::read_reg(&mut spi, &mut rfid_cs, regs::VERSION);
     info!("mfrc522 version: {:#04x}", version);
     Mfrc522::init(&mut spi, &mut rfid_cs);
@@ -260,19 +274,6 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
                 info!("rfid error: {:?}", err);
             }
         }
-
-        /*
-        // mfrc522
-        // begin transaction
-        rfid_cs.set_low();
-        spi.transfer(&mut frame).unwrap();
-
-        // end transaction
-        rfid_cs.set_high();
-        info!("MFRC522 Version: {:#4x}", frame[1]);
-        // reset frame
-        frame = [address, 0x00];
-        */
 
         light_raw = adc1.read_blocking(&mut ldr_pin);
         info!("LDR raw ADC: {:?}", light_raw);

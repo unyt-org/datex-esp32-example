@@ -7,20 +7,28 @@ extern crate alloc;
 use core::time::Duration;
 use datex_embedded::core::task::sleep;
 
+use esp_hal::Blocking;
 use esp_hal::analog::adc::{Adc, AdcConfig, Attenuation};
 use esp_hal::gpio::{Level, Output, OutputConfig};
-use esp_hal::i2c::master::{Config, I2c};
+use esp_hal::i2c::master::{Config as I2cConfig, I2c};
+use esp_hal::spi::{
+    Mode,
+    master::{Config as SpiConfig, Spi},
+};
+use esp_hal::time::Rate;
 use log::info;
 
 use ina219::{CALIBRATION_VAL, Ina219};
 use onewire::{Onewire, RomAddress};
+
+const MFRC522_VERSION_REG: u8 = 0x37;
 
 #[datex_embedded::main("../config.dx")]
 async fn main(runtime: Runtime, ctx: Esp32Context) {
     info!("Endpoint: {:?}", runtime.endpoint());
 
     // set up I2C for the INA219.
-    let i2c = I2c::new(ctx.peripherals.I2C0, Config::default())
+    let i2c = I2c::new(ctx.peripherals.I2C0, I2cConfig::default())
         .unwrap()
         .with_sda(ctx.peripherals.GPIO11) // A4
         .with_scl(ctx.peripherals.GPIO12); // A5
@@ -33,21 +41,55 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
 
     ina.calibrate(CALIBRATION_VAL);
 
+    // ldr module
     let mut adc1_config = AdcConfig::new();
     // attenuation 11dB: 0mV ~ 3100mV
     let mut ldr_pin = adc1_config.enable_pin(ctx.peripherals.GPIO1, Attenuation::_11dB); // A0
     let mut adc1 = Adc::new(ctx.peripherals.ADC1, adc1_config);
     let mut light_raw: u16 = 0;
 
+    // status led
     let mut led = Output::new(ctx.peripherals.GPIO5, Level::Low, OutputConfig::default()); // D2
 
+    // temperature sensors
     let mut onewire = Onewire::new(ctx.peripherals.GPIO4); // A3
     const EXPECTED_SENSORS: usize = 2;
     let mut temp_sensors: Option<[RomAddress; EXPECTED_SENSORS]> = None;
 
+    // mfrc522
+    let mut spi = Spi::new(
+        ctx.peripherals.SPI2,
+        SpiConfig::default()
+            .with_frequency(Rate::from_mhz(1))
+            .with_mode(Mode::_0),
+    )
+    .unwrap()
+    .with_sck(ctx.peripherals.GPIO48) // D13
+    .with_mosi(ctx.peripherals.GPIO38) //D11
+    .with_miso(ctx.peripherals.GPIO47); // D12
+
+    // cs: chip select
+    let mut rfid_cs = Output::new(ctx.peripherals.GPIO21, Level::High, OutputConfig::default()); // D10
+    let mut rfid_rst = Output::new(ctx.peripherals.GPIO18, Level::High, OutputConfig::default()); // D9
+    let mut mfrc_version: u8 = 0;
+
+    let address = 0x80 | ((MFRC522_VERSION_REG << 1) & 0x7E);
+    let mut frame = [address, 0x00];
+
     loop {
         sleep(Duration::from_secs(5)).await;
         led.set_high();
+
+        // mfrc522
+        // begin transaction
+        rfid_cs.set_low();
+        spi.transfer(&mut frame).unwrap();
+
+        // end transaction
+        rfid_cs.set_high();
+        info!("MFRC522 Version: {:#4x}", frame[1]);
+        // reset frame
+        frame = [address, 0x00];
 
         light_raw = adc1.read_blocking(&mut ldr_pin);
         info!("LDR raw ADC: {:?}", light_raw);

@@ -46,13 +46,20 @@ mod regs {
     pub const T_RELOAD_L: u8 = 0x2D;
 
     // crc preset and ask modulation
-    pub const RF_MODE: u8 = 0x11;
-    pub const RF_TX_ASK: u8 = 0x15;
+    pub const MODE: u8 = 0x11;
+    pub const TX_ASK: u8 = 0x15;
 }
 
 struct Mfrc522;
 impl Mfrc522 {
+    /// read and write
+    /// mfrc522 spi addressing scheme
+    /// bit 7:    read/write indicator
+    /// bit 6..1: register address
+    /// bit 0:    reservd, always zero
+    /// note: keep cs asserted throughout the two-byte transfer
     fn read_reg(spi: &mut Spi<'_, Blocking>, cs: &mut Output<'_>, reg: u8) -> u8 {
+        // frame containing address and dummy
         let mut frame = [0x80 | ((reg << 1) & 0x7E), (0x00)];
 
         cs.set_low();
@@ -62,6 +69,7 @@ impl Mfrc522 {
         frame[1]
     }
 
+    /// see read
     fn write_reg(spi: &mut Spi<'_, Blocking>, cs: &mut Output<'_>, reg: u8, value: u8) {
         let mut frame = [(reg << 1) & 0x7E, value];
 
@@ -81,29 +89,26 @@ impl Mfrc522 {
     }
 
     fn init(spi: &mut Spi<'_, Blocking>, cs: &mut Output<'_>) {
-        // soft reset
+        // soft reset: 0x0F
         Self::write_reg(spi, cs, regs::COMMAND, 0x0F);
 
         // timer config
         // 0x8D automatic timer start on transmission and configs prescaler
         Self::write_reg(spi, cs, regs::T_MODE, 0x8D);
-        Self::write_reg(spi, cs, regs::T_PRESCALER, 0x3E);
-        // H/L = 30/0 ~> timer reload value of 7680?
+        Self::write_reg(spi, cs, regs::T_PRESCALER, 0x3E); // std config
+        // H/L = 30/0 ~> timer reload value of 7680? (default)
         Self::write_reg(spi, cs, regs::T_RELOAD_H, 30);
         Self::write_reg(spi, cs, regs::T_RELOAD_L, 0);
 
-        // crc preset
-        Self::write_reg(spi, cs, regs::RF_MODE, 0x3D);
-        // ask modulation
-        Self::write_reg(spi, cs, regs::RF_TX_ASK, 0x40);
+        // crc preset (default)
+        Self::write_reg(spi, cs, regs::MODE, 0x3D);
+        // ask modulation (0x40 force 100% ASK)
+        Self::write_reg(spi, cs, regs::TX_ASK, 0x40);
 
-        // enable antenna
+        // enable antenna (bits 0 and 1 control antenna drivers)
         let tx_control = Self::read_reg(spi, cs, regs::TX_CONTROL);
-
         if tx_control & 0x03 != 0x03 {
-            if tx_control & 0x03 != 0x03 {
-                Self::set_bits(spi, cs, regs::TX_CONTROL, 0x03);
-            }
+            Self::set_bits(spi, cs, regs::TX_CONTROL, 0x03);
         }
     }
 
@@ -116,24 +121,20 @@ impl Mfrc522 {
     ) -> Result<usize, &'static str> {
         // stop previous command
         Self::write_reg(spi, cs, regs::COMMAND, regs::PCD_IDLE);
-
         // clear interrupt flags
         Self::write_reg(spi, cs, regs::COM_IRQ, 0x7F);
-
         // flush fifo
         Self::write_reg(spi, cs, regs::FIFO_LEVEL, 0x80);
 
-        // load fifo
+        // load fifo and config last ransmitted bits
         for byte in data {
             Self::write_reg(spi, cs, regs::FIFO_DATA, *byte);
         }
-
-        // config last ransmitted bits
         Self::write_reg(spi, cs, regs::BIT_FRAMING, tx_last_bits);
 
         // start transceive
         Self::write_reg(spi, cs, regs::COMMAND, regs::PCD_TRANSCEIVE);
-        Self::set_bits(spi, cs, regs::BIT_FRAMING, 0x80);
+        Self::set_bits(spi, cs, regs::BIT_FRAMING, 0x80); // bit 7: StartSend
 
         // wait for completion with timeout
         // closure to ensure transceive operation is always properly stopped
@@ -141,34 +142,45 @@ impl Mfrc522 {
             for _ in 0..10_000 {
                 let irq = Self::read_reg(spi, cs, regs::COM_IRQ);
 
-                // RxIRq or IdleIRq
+                // bit 5: RxIRq or bit 4: IdleIRq
                 if irq & 0x30 != 0 {
                     let error = Self::read_reg(spi, cs, regs::ERROR);
+
+                    // error mask: 0x1B (conventional?)
+                    // covers:
+                    // - buffer overflow
+                    // - collision
+                    // - protocol error
+                    // - parity error
+                    // lacks:
+                    // - CRC error
                     if error & 0x1B != 0 {
                         return Err("mfrc522 protocol error");
                     }
                     return Ok(());
                 }
 
+                // distinct hardware and software timeout errors
                 // TimerIrq - timer expired
                 if irq & 0x01 != 0 {
-                    return Err("mfrc522 timeout");
+                    return Err("mfrc522 hardware timeout");
                 }
             }
-            Err("mfrc522 polling timeout")
+            Err("mfrc522 software timeout")
         })();
 
-        // stop sending
+        // stop sending then call result closure
         Self::clear_bits(spi, cs, regs::BIT_FRAMING, 0x80);
         Self::write_reg(spi, cs, regs::COMMAND, regs::PCD_IDLE);
-        // call result closure
         result?;
 
+        // fifo level register gives num of bytes available
         let count = Self::read_reg(spi, cs, regs::FIFO_LEVEL) as usize;
         if count > response.len() {
             return Err("response buffer too small");
         }
 
+        // fifo data register read advances fifo read pointer
         for byte in response.iter_mut().take(count) {
             *byte = Self::read_reg(spi, cs, regs::FIFO_DATA);
         }
@@ -178,25 +190,21 @@ impl Mfrc522 {
     fn read_uid(spi: &mut Spi<'_, Blocking>, cs: &mut Output<'_>) -> Result<[u8; 4], &'static str> {
         // wake up cards in the field
         let mut atqa = [0u8; 2];
-
         let count = Self::transceive(spi, cs, &[regs::PICC_REQA], 7, &mut atqa)?;
-
         if count != 2 {
             return Err("invalid atqa response");
         }
 
         // anticollision, cascade lvl 1
         let mut response = [0u8; 5];
-
+        // 0x20 specs Number of Valid bits (NVB)= 2bytes (cmd with NVB)
         let count = Self::transceive(spi, cs, &[regs::PICC_ANTICOLL_CL1, 0x20], 0, &mut response)?;
-
         if count != 5 {
             return Err("Invalid UID reponse");
         }
 
-        // verify BCC
+        // verify BCC, defined by XORing four preceding bytes
         let bcc = response[0] ^ response[1] ^ response[2] ^ response[3];
-
         if bcc != response[4] {
             return Err("UID checksum mismatch");
         }
@@ -252,8 +260,7 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
 
     // cs: chip select
     let mut rfid_cs = Output::new(ctx.peripherals.GPIO21, Level::High, OutputConfig::default()); // D10
-    let mut rfid_rst = Output::new(ctx.peripherals.GPIO18, Level::High, OutputConfig::default()); // D9
-    let mut mfrc_version: u8 = 0;
+    let _rfid_rst = Output::new(ctx.peripherals.GPIO18, Level::High, OutputConfig::default()); // D9
 
     let version = Mfrc522::read_reg(&mut spi, &mut rfid_cs, regs::VERSION);
     info!("mfrc522 version: {:#04x}", version);

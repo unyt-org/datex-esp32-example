@@ -32,7 +32,7 @@ pub mod regs {
     pub const T_RELOAD_H: u8 = 0x2C;
     pub const T_RELOAD_L: u8 = 0x2D;
 
-    // crc preset and ask modulation
+    // crc preset and ask (amplitude shift keying) modulation
     pub const MODE: u8 = 0x11;
     pub const TX_ASK: u8 = 0x15;
 }
@@ -127,9 +127,11 @@ impl Mfrc522 {
         // closure to ensure transceive operation is always properly stopped
         let result = (|| {
             for _ in 0..10_000 {
+                // irq: interrupt request
                 let irq = Self::read_reg(spi, cs, regs::COM_IRQ);
 
-                // bit 5: RxIRq or bit 4: IdleIRq
+                // bit 5: RxIRq (receive operation completed)
+                // or bit 4: IdleIRq (cmd execution finished)
                 if irq & 0x30 != 0 {
                     let error = Self::read_reg(spi, cs, regs::ERROR);
 
@@ -194,7 +196,7 @@ impl Mfrc522 {
             return Err("Invalid UID reponse");
         }
 
-        // verify BCC, defined by XORing four preceding bytes
+        // verify BCC (block check character), defined by XORing four preceding bytes
         let bcc = response[0] ^ response[1] ^ response[2] ^ response[3];
         if bcc != response[4] {
             return Err("UID checksum mismatch");

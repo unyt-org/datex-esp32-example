@@ -19,7 +19,7 @@ log = "0.4.27"
 esp-println = { version = "0.17.0", features = ["log-04"] }
 datex-embedded = { version = "0.0.2", features = ["websocket-client-tls", "esp_shared"] } # , git = "https://github.com/unyt-org/datex-embedded"
 ina219 = { path = "../driver/ina219/" }
-onewire = { path = "../driver/onewire/" }
+ds18b20 = { path = "../driver/ds18b20/" }
 mfrc522 = { path = "../driver/mfrc522/" }
 
 [features]

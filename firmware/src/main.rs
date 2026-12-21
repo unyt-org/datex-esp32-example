@@ -17,9 +17,9 @@ use esp_hal::spi::{
 use esp_hal::time::Rate;
 use log::info;
 
+use ds18b20::{Onewire, RomAddress};
 use ina219::{CALIBRATION_VAL, Ina219};
 use mfrc522::{Mfrc522, regs};
-use onewire::{Onewire, RomAddress};
 
 #[datex_embedded::main("../config.dx")]
 async fn main(runtime: Runtime, ctx: Esp32Context) {
@@ -71,7 +71,7 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
     let _rfid_rst = Output::new(ctx.peripherals.GPIO18, Level::High, OutputConfig::default()); // D9
 
     let version = Mfrc522::read_reg(&mut spi, &mut rfid_cs, regs::VERSION);
-    info!("mfrc522 version: {:#04x}", version);
+    info!("mfrc522 version: {:#04x}", version); // expecting 0x92
     Mfrc522::init(&mut spi, &mut rfid_cs);
 
     loop {

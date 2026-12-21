@@ -3,6 +3,6 @@ resolver = "3"
 members = [
   "firmware/",
   "driver/ina219/",
-  "driver/onewire/",
+  "driver/ds18b20/",
   "driver/mfrc522/"
 ]

@@ -83,7 +83,21 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
                 info!(
                     "rfid uid: {:02X}:{:02X}:{:02X}:{:02X}",
                     uid[0], uid[1], uid[2], uid[3],
-                )
+                );
+
+                match Mfrc522::select_card(&mut spi, &mut rfid_cs, uid) {
+                    Ok(sak) => {
+                        info!("rfid sak: {:#04x}", sak);
+                        if sak & 0x04 != 0 {
+                            info!("rfid: further cascade level required");
+                        } else {
+                            info!("rfid: card selected succesfully");
+                        }
+                    }
+                    Err(err) => {
+                        info!("rfid: card selection failed: {:?}", err);
+                    }
+                }
             }
             Err(err) => {
                 info!("rfid error: {:?}", err);

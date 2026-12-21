@@ -35,6 +35,11 @@ pub mod regs {
     // crc preset and ask (amplitude shift keying) modulation
     pub const MODE: u8 = 0x11;
     pub const TX_ASK: u8 = 0x15;
+
+    pub const DIV_IRQ: u8 = 0x05; // CRC coprocessor interrupt
+    pub const CRC_RESULT_H: u8 = 0x21;
+    pub const CRC_RESULT_L: u8 = 0x22;
+    pub const PCD_CALC_CRC: u8 = 0x03;
 }
 
 pub struct Mfrc522;
@@ -203,5 +208,82 @@ impl Mfrc522 {
         }
 
         Ok([response[0], response[1], response[2], response[3]])
+    }
+
+    pub fn calculate_crc(
+        spi: &mut Spi<'_, Blocking>,
+        cs: &mut Output<'_>,
+        data: &[u8],
+    ) -> Result<[u8; 2], &'static str> {
+        // stop previous command and clear CRC interrupt flag
+        Self::write_reg(spi, cs, regs::COMMAND, regs::PCD_IDLE);
+        Self::write_reg(spi, cs, regs::DIV_IRQ, 0x04);
+
+        // flush and load data into fifo
+        Self::write_reg(spi, cs, regs::FIFO_LEVEL, 0x80);
+        for byte in data {
+            Self::write_reg(spi, cs, regs::FIFO_DATA, *byte);
+        }
+
+        // start CRC calculation and wait for completion
+        Self::write_reg(spi, cs, regs::COMMAND, regs::PCD_CALC_CRC);
+        let mut completed = false;
+        for _ in 0..10_000 {
+            let irq = Self::read_reg(spi, cs, regs::DIV_IRQ);
+            if irq & 0x04 != 0 {
+                completed = true;
+                break;
+            }
+        }
+        // stop CRC calc
+        Self::write_reg(spi, cs, regs::COMMAND, regs::PCD_IDLE);
+        if !completed {
+            return Err("CRC calculation timeout");
+        }
+
+        // low byte first CRC transmission
+        let low = Self::read_reg(spi, cs, regs::CRC_RESULT_L);
+        let high = Self::read_reg(spi, cs, regs::CRC_RESULT_H);
+        Ok([low, high])
+    }
+
+    // returns SAK
+    // if (sak & 0x04 != 0) => additional cascade lvl required
+    pub fn select_card(
+        spi: &mut Spi<'_, Blocking>,
+        cs: &mut Output<'_>,
+        uid: [u8; 4],
+    ) -> Result<u8, &'static str> {
+        // calc bcc
+        let bcc = uid[0] ^ uid[1] ^ uid[2] ^ uid[3];
+        let mut frame = [
+            regs::PICC_ANTICOLL_CL1,
+            0x70,
+            uid[0],
+            uid[1],
+            uid[2],
+            uid[3],
+            bcc,
+            0,
+            0,
+        ];
+        // calc CRC_A over first seven bytes
+        let crc = Self::calculate_crc(spi, cs, &frame[..7])?;
+        frame[7] = crc[0];
+        frame[8] = crc[1];
+        // send SELECT and receive CRC_A + SAK
+        let mut response = [0u8; 3];
+        let count = Self::transceive(spi, cs, &frame, 0, &mut response)?;
+
+        if count != 3 {
+            return Err("invalid SAK response length");
+        }
+
+        let crc = Self::calculate_crc(spi, cs, &response[..1])?;
+        if response[1] != crc[0] || response[2] != crc[1] {
+            return Err("SAK CRC mispatch");
+        }
+
+        Ok(response[0])
     }
 }

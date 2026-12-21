@@ -75,24 +75,25 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
 
     // cs: chip select
     let mut rfid_cs = Output::new(ctx.peripherals.GPIO21, Level::High, OutputConfig::default()); // D10
-    let _rfid_rst = Output::new(ctx.peripherals.GPIO18, Level::High, OutputConfig::default()); // D9
+    let rfid_rst = Output::new(ctx.peripherals.GPIO18, Level::High, OutputConfig::default()); // D9
 
-    let version = Mfrc522::read_reg(&mut spi, &mut rfid_cs, regs::VERSION);
+    let mut mfrc = Mfrc522::new(spi, rfid_cs, rfid_rst);
+    let version = mfrc.read_reg(regs::VERSION);
     info!("mfrc522 version: {:#04x}", version); // expecting 0x92
-    Mfrc522::init(&mut spi, &mut rfid_cs);
+    mfrc.init();
 
     loop {
         sleep(Duration::from_secs(5)).await;
         led.set_high();
 
-        match Mfrc522::read_uid(&mut spi, &mut rfid_cs) {
+        match mfrc.read_uid() {
             Ok(uid) => {
                 info!(
                     "rfid uid: {:02X}:{:02X}:{:02X}:{:02X}",
                     uid[0], uid[1], uid[2], uid[3],
                 );
 
-                match Mfrc522::select_card(&mut spi, &mut rfid_cs, uid) {
+                match mfrc.select_card(uid) {
                     Ok(sak) => {
                         info!("rfid sak: {:#04x}", sak);
                         if sak & 0x04 != 0 {
@@ -100,40 +101,30 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
                         } else {
                             info!("rfid: card selected succesfully");
 
+                            // closure to ensure crypto is stopped even if read/write errors
                             let result: core::result::Result<(), &'static str> = (|| {
-                                Mfrc522::authenticate(
-                                    &mut spi,
-                                    &mut rfid_cs,
-                                    TEST_BLOCK,
-                                    &DEFAULT_KEY,
-                                    &uid,
-                                )?;
+                                mfrc.authenticate(TEST_BLOCK, &DEFAULT_KEY, &uid)?;
                                 info!("rfid: authentication successful");
-                                let original =
-                                    Mfrc522::read_block(&mut spi, &mut rfid_cs, TEST_BLOCK)?;
-                                info!("rfid: original block: {:04X?}", original);
+                                let original = mfrc.read_block(TEST_BLOCK)?;
+                                info!("rfid: original block: {:02X?}", original);
 
+                                /*
                                 // write test data
-                                Mfrc522::write_block(
-                                    &mut spi,
-                                    &mut rfid_cs,
-                                    TEST_BLOCK,
-                                    &TEST_DATA,
-                                );
+                                mfrc.write_block(TEST_BLOCK, &TEST_DATA);
                                 info!("rfid: Write successful");
-                                let actual =
-                                    Mfrc522::read_block(&mut spi, &mut rfid_cs, TEST_BLOCK)?;
-                                info!("rfid: readback block: {:04X?}", actual);
+                                let actual = mfrc.read_block(TEST_BLOCK)?;
+                                info!("rfid: readback block: {:02X?}", actual);
                                 if actual == TEST_DATA {
                                     info!("rfid: write verifed");
                                 } else {
                                     info!("rfid: write failed - readback mismatch");
                                 }
+                                */
                                 Ok(())
                             })(
                             );
 
-                            Mfrc522::stop_crypto(&mut spi, &mut rfid_cs);
+                            mfrc.stop_crypto();
                             if let Err(err) = result {
                                 info!("rfid: opration failed: {:?}", err);
                             }

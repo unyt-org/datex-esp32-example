@@ -40,6 +40,11 @@ pub mod regs {
     pub const CRC_RESULT_H: u8 = 0x21;
     pub const CRC_RESULT_L: u8 = 0x22;
     pub const PCD_CALC_CRC: u8 = 0x03;
+
+    pub const PCD_MF_AUTHENT: u8 = 0x0E;
+    pub const PCD_MF_READ: u8 = 0x30;
+    pub const PCD_MF_WRITE: u8 = 0xA0;
+    pub const STATUS2: u8 = 0x08;
 }
 
 pub struct Mfrc522;
@@ -285,5 +290,127 @@ impl Mfrc522 {
         }
 
         Ok(response[0])
+    }
+
+    pub fn authenticate(
+        spi: &mut Spi<'_, Blocking>,
+        cs: &mut Output<'_>,
+        block: u8,
+        key: &[u8; 6],
+        uid: &[u8; 4],
+    ) -> Result<(), &'static str> {
+        // stop previous cmds and clear com irq flags, then flush fifo
+        Self::write_reg(spi, cs, regs::COMMAND, regs::PCD_IDLE);
+        Self::write_reg(spi, cs, regs::COM_IRQ, 0x7F);
+        Self::write_reg(spi, cs, regs::FIFO_LEVEL, 0x80);
+
+        // build auth frame
+        let mut frame = [0u8; 12];
+        frame[0] = 0x60;
+        frame[1] = block;
+        frame[2..8].copy_from_slice(key);
+        frame[8..12].copy_from_slice(uid);
+        for byte in frame {
+            Self::write_reg(spi, cs, regs::FIFO_DATA, byte);
+        }
+
+        // start authentiaction
+        Self::write_reg(spi, cs, regs::COMMAND, regs::PCD_MF_AUTHENT);
+        let mut completed = false;
+        for _ in 0..10_000 {
+            let irq = Self::read_reg(spi, cs, regs::COM_IRQ);
+            if irq & 0x10 != 0 {
+                completed = true;
+                break;
+            }
+
+            // TimerIrq - timer expired
+            if irq & 0x01 != 0 {
+                break;
+            }
+        }
+        if !completed {
+            Self::write_reg(spi, cs, regs::COMMAND, regs::PCD_IDLE);
+            return Err("authentication hardware timeout");
+        }
+
+        let error = Self::read_reg(spi, cs, regs::ERROR);
+        if error & 0x13 != 0 {
+            Self::write_reg(spi, cs, regs::COMMAND, regs::PCD_IDLE);
+            return Err("authentication failed");
+        }
+
+        let status = Self::read_reg(spi, cs, regs::STATUS2);
+        if status & 0x08 == 0 {
+            // check crypto1 activation
+            Self::write_reg(spi, cs, regs::STATUS2, regs::PCD_IDLE);
+            return Err("authentication failed");
+        }
+
+        // successful authentication sets bit 3
+        Ok(())
+    }
+
+    pub fn read_block(
+        spi: &mut Spi<'_, Blocking>,
+        cs: &mut Output<'_>,
+        block: u8,
+    ) -> Result<[u8; 16], &'static str> {
+        let mut frame = [0x30, block, 0, 0];
+        let crc = Self::calculate_crc(spi, cs, &frame[..2])?;
+        frame[2] = crc[0];
+        frame[3] = crc[1];
+        let mut response = [0u8; 18];
+        let count = Self::transceive(spi, cs, &frame, 0, &mut response)?;
+
+        if count != 18 {
+            return Err("invalid block response length");
+        }
+
+        // verify crc
+        let crc = Self::calculate_crc(spi, cs, &response[..16])?;
+        if response[16] != crc[0] || response[17] != crc[1] {
+            return Err("block CRC mismatch");
+        }
+        let mut data = [0u8; 16];
+        data.copy_from_slice(&response[..16]);
+
+        Ok(data)
+    }
+
+    pub fn write_block(
+        spi: &mut Spi<'_, Blocking>,
+        cs: &mut Output<'_>,
+        block: u8,
+        data: &[u8; 16],
+    ) -> Result<(), &'static str> {
+        let mut frame = [0xA0, block, 0, 0];
+
+        let crc = Self::calculate_crc(spi, cs, &frame[..2])?;
+        frame[2] = crc[0];
+        frame[3] = crc[1];
+        let mut response = [0u8; 18];
+        let count = Self::transceive(spi, cs, &frame, 0, &mut response)?;
+
+        if count != 1 || response[0] & 0x0F != 0x0A {
+            return Err("write command not acknowledged");
+        }
+
+        let mut frame = [0u8; 18];
+        frame[..16].copy_from_slice(data);
+        let crc = Self::calculate_crc(spi, cs, &frame[..16])?;
+        frame[16] = crc[0];
+        frame[17] = crc[1];
+
+        let count = Self::transceive(spi, cs, &frame, 0, &mut response)?;
+        if count != 1 || response[0] & 0x0F != 0x0A {
+            return Err("write data not acknowledged");
+        }
+
+        Ok(())
+    }
+
+    pub fn stop_crypto(spi: &mut Spi<'_, Blocking>, cs: &mut Output<'_>) {
+        Self::clear_bits(spi, cs, regs::STATUS2, 0x08);
     }
 }

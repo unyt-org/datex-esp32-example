@@ -21,6 +21,13 @@ use ds18b20::{Onewire, RomAddress};
 use ina219::{CALIBRATION_VAL, Ina219};
 use mfrc522::{Mfrc522, regs};
 
+const TEST_BLOCK: u8 = 1;
+const DEFAULT_KEY: [u8; 6] = [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF];
+
+const TEST_DATA: [u8; 16] = [
+    0x01, 0x03, 0x05, 0x07, 0x11, 0x13, 0x17, 0x19, 0x01, 0x03, 0x05, 0x07, 0x11, 0x13, 0x17, 0x19,
+];
+
 #[datex_embedded::main("../config.dx")]
 async fn main(runtime: Runtime, ctx: Esp32Context) {
     info!("Endpoint: {:?}", runtime.endpoint());
@@ -92,6 +99,44 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
                             info!("rfid: further cascade level required");
                         } else {
                             info!("rfid: card selected succesfully");
+
+                            let result: core::result::Result<(), &'static str> = (|| {
+                                Mfrc522::authenticate(
+                                    &mut spi,
+                                    &mut rfid_cs,
+                                    TEST_BLOCK,
+                                    &DEFAULT_KEY,
+                                    &uid,
+                                )?;
+                                info!("rfid: authentication successful");
+                                let original =
+                                    Mfrc522::read_block(&mut spi, &mut rfid_cs, TEST_BLOCK)?;
+                                info!("rfid: original block: {:04X?}", original);
+
+                                // write test data
+                                Mfrc522::write_block(
+                                    &mut spi,
+                                    &mut rfid_cs,
+                                    TEST_BLOCK,
+                                    &TEST_DATA,
+                                );
+                                info!("rfid: Write successful");
+                                let actual =
+                                    Mfrc522::read_block(&mut spi, &mut rfid_cs, TEST_BLOCK)?;
+                                info!("rfid: readback block: {:04X?}", actual);
+                                if actual == TEST_DATA {
+                                    info!("rfid: write verifed");
+                                } else {
+                                    info!("rfid: write failed - readback mismatch");
+                                }
+                                Ok(())
+                            })(
+                            );
+
+                            Mfrc522::stop_crypto(&mut spi, &mut rfid_cs);
+                            if let Err(err) = result {
+                                info!("rfid: opration failed: {:?}", err);
+                            }
                         }
                     }
                     Err(err) => {

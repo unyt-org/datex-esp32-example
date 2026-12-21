@@ -121,7 +121,7 @@ impl<'d> Onewire<'d> {
         self.pin.is_high()
     }
 
-    pub fn reset(&mut self) -> Result<(), OnewireError> {
+    fn reset(&mut self) -> Result<(), OnewireError> {
         // reset pulse at least 480µs
         self.drive_low();
         self.delay.delay_micros(timing::RESET_PULSE_US);
@@ -143,7 +143,7 @@ impl<'d> Onewire<'d> {
         }
     }
 
-    pub fn write_bit(&mut self, bit: bool) {
+    fn write_bit(&mut self, bit: bool) {
         self.drive_low();
 
         if bit {
@@ -159,7 +159,7 @@ impl<'d> Onewire<'d> {
         }
     }
 
-    pub fn read_bit(&mut self) -> bool {
+    fn read_bit(&mut self) -> bool {
         // init read slot
         self.drive_low();
         self.delay.delay_micros(timing::READ_INITIALISATION_DLOW_US);
@@ -175,13 +175,13 @@ impl<'d> Onewire<'d> {
         bit
     }
 
-    pub fn write_byte(&mut self, byte: u8) {
+    fn write_byte(&mut self, byte: u8) {
         for bit in 0..8 {
             self.write_bit((byte & (1 << bit)) != 0);
         }
     }
 
-    pub fn read_byte(&mut self) -> u8 {
+    fn read_byte(&mut self) -> u8 {
         let mut byte = 0u8;
 
         for bit in 0..8 {
@@ -193,7 +193,7 @@ impl<'d> Onewire<'d> {
         byte
     }
 
-    pub fn crc8(data: &[u8]) -> u8 {
+    fn crc8(data: &[u8]) -> u8 {
         // CRC-8 Dallas/Maxim polynomial
         // x^8 + x^5 + x^4 + 1
         // normal 0x31 (reversed 0x8C)
@@ -218,7 +218,7 @@ impl<'d> Onewire<'d> {
     }
 
     // reads scratchpad (multi device bus)
-    pub fn read_scratchpad(
+    fn read_scratchpad(
         &mut self,
         address: RomAddress,
     ) -> Result<[u8; ds18b20::SCRATCHPAD_SIZE], OnewireError> {
@@ -252,7 +252,7 @@ impl<'d> Onewire<'d> {
         Ok(scratchpad)
     }
 
-    pub fn decode_temperature(scratchpad: &[u8; ds18b20::SCRATCHPAD_SIZE]) -> f32 {
+    fn decode_temperature(scratchpad: &[u8; ds18b20::SCRATCHPAD_SIZE]) -> f32 {
         let raw = i16::from_le_bytes([scratchpad[0], scratchpad[1]]);
 
         raw as f32 / 16.0
@@ -279,7 +279,8 @@ impl<'d> Onewire<'d> {
         Ok(temperatures)
     }
 
-    // for debugging, usage:
+    // for debugging, assumes a single device
+    // usage:
     // match onewire.is_exerternally_powered() {
     //     Ok(true) => info!("External power"),
     //     Ok(false) => info!("Parasite power"),
@@ -295,7 +296,7 @@ impl<'d> Onewire<'d> {
         Ok(self.read_bit())
     }
 
-    // assumes single device
+    // for debugging, assumes single device
     pub fn read_rom(&mut self) -> Result<RomAddress, OnewireError> {
         self.reset()?;
         self.write_byte(cmds::ROM_READ);

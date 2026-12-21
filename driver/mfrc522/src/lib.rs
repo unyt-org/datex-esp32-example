@@ -1,5 +1,4 @@
 #![no_std]
-use esp_hal::Blocking;
 use esp_hal::DriverMode;
 use esp_hal::gpio::Output;
 use esp_hal::spi::master::Spi;

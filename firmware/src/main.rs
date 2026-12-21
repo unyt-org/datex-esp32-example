@@ -62,7 +62,7 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
     let mut temp_sensors: Option<[RomAddress; EXPECTED_SENSORS]> = None;
 
     // mfrc522
-    let mut spi = Spi::new(
+    let spi = Spi::new(
         ctx.peripherals.SPI2,
         SpiConfig::default()
             .with_frequency(Rate::from_mhz(1))
@@ -74,7 +74,7 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
     .with_miso(ctx.peripherals.GPIO47); // D12
 
     // cs: chip select
-    let mut rfid_cs = Output::new(ctx.peripherals.GPIO21, Level::High, OutputConfig::default()); // D10
+    let rfid_cs = Output::new(ctx.peripherals.GPIO21, Level::High, OutputConfig::default()); // D10
     let rfid_rst = Output::new(ctx.peripherals.GPIO18, Level::High, OutputConfig::default()); // D9
 
     let mut mfrc = Mfrc522::new(spi, rfid_cs, rfid_rst);

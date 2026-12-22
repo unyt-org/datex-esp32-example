@@ -3,28 +3,18 @@ use esp_hal::DriverMode;
 use esp_hal::gpio::Output;
 use esp_hal::spi::master::Spi;
 
+use crate::values::MF_BLOCK_SIZE;
+
+// mfrc522 register addresses
 pub mod regs {
-    // mfrc522 register addresses
     pub const COMMAND: u8 = 0x01; // cmd execution
     pub const COM_IRQ: u8 = 0x04; // communication interrupt flags
+    pub const DIV_IRQ: u8 = 0x05; // CRC coprocessor interrupt
     pub const ERROR: u8 = 0x06; // error flags
+    pub const STATUS2: u8 = 0x08; // crypto
     pub const FIFO_DATA: u8 = 0x09; // FIFO data i/o
     pub const FIFO_LEVEL: u8 = 0x0A; // FIFO occupancy and flush
     pub const BIT_FRAMING: u8 = 0x0D; // bit framing and start send
-    pub const TX_CONTROL: u8 = 0x14; // antenna driver enable
-    pub const VERSION: u8 = 0x37; // chip version info
-
-    // PCD (proximity coupling device) cmds
-    pub const PCD_IDLE: u8 = 0x00; // stop command execution
-    pub const PCD_TRANSCEIVE: u8 = 0x0C; // transmit and receive
-
-    // PICC (proximity integrade circuit card) cmds
-    // REQA (request a: ISO/IEC 14443 Type A?)
-    // REQA is a 7-bit command, when transceiving set tx_last_bits to 7
-    pub const PICC_REQA: u8 = 0x26; // request idle cards
-
-    // cascade level 1 anticollision
-    pub const PICC_ANTICOLL_CL1: u8 = 0x93;
 
     // timer config
     pub const T_MODE: u8 = 0x2A;
@@ -34,17 +24,129 @@ pub mod regs {
 
     // crc preset and ask (amplitude shift keying) modulation
     pub const MODE: u8 = 0x11;
+    pub const TX_CONTROL: u8 = 0x14; // antenna driver enable
     pub const TX_ASK: u8 = 0x15;
 
-    pub const DIV_IRQ: u8 = 0x05; // CRC coprocessor interrupt
     pub const CRC_RESULT_H: u8 = 0x21;
     pub const CRC_RESULT_L: u8 = 0x22;
-    pub const PCD_CALC_CRC: u8 = 0x03;
+    pub const VERSION: u8 = 0x37; // chip version info
+}
 
+pub mod cmds {
+    // PCD: Proximity Coupling Device
+    pub const PCD_IDLE: u8 = 0x00; // stop command execution
+    pub const PCD_CALC_CRC: u8 = 0x03;
+    pub const PCD_TRANSCEIVE: u8 = 0x0C; // transmit and receive
     pub const PCD_MF_AUTHENT: u8 = 0x0E;
-    pub const PCD_MF_READ: u8 = 0x30;
-    pub const PCD_MF_WRITE: u8 = 0xA0;
-    pub const STATUS2: u8 = 0x08;
+    pub const PCD_SOFT_RESET: u8 = 0x0F;
+
+    // PICC: Proximity Integrated Circuit Card
+    // REQA: "request a": ISO/IEC 14443 Type A ...?
+    // REQA is a 7-bit command, when transceiving set tx_last_bits to 7
+    pub const PICC_REQA: u8 = 0x26; // request idle cards
+    pub const PICC_ANTICOLL_CL1: u8 = 0x93; // cascade level 1 anticollision
+
+    // MF: MIFARE Classic 1k
+    pub const PICC_MF_READ: u8 = 0x30;
+    pub const PICC_MF_WRITE: u8 = 0xA0;
+
+    // MIFARE authentication modes
+    pub const PICC_MF_AUTH_KEY_A: u8 = 0x60;
+    pub const PICC_MF_AUTH_KEY_B: u8 = 0x61;
+}
+
+pub mod bits {
+    // COM_IRQ
+    pub const IRQ_TX: u8 = 1 << 6;
+    pub const IRQ_RX: u8 = 1 << 5;
+    pub const IRQ_IDLE: u8 = 1 << 4;
+    pub const IRQ_ERROR: u8 = 1 << 1;
+    pub const IRQ_TIMER: u8 = 1;
+
+    // DIV_IRQ
+    pub const IRQ_CRC: u8 = 1 << 2;
+
+    // ERROR
+    pub const ERR_BUFFER_OVERFLOW: u8 = 1 << 4;
+    pub const ERR_COLLISION: u8 = 1 << 3;
+    pub const ERR_CRC: u8 = 1 << 2;
+    pub const ERR_PARITY: u8 = 1 << 1;
+    pub const ERR_PROTOCOL: u8 = 1;
+
+    pub const ERR_TRANSCEIVE_MASK: u8 =
+        ERR_BUFFER_OVERFLOW | ERR_COLLISION | ERR_PARITY | ERR_PROTOCOL;
+    pub const ERR_AUTH_MASK: u8 = ERR_BUFFER_OVERFLOW | ERR_PARITY | ERR_PROTOCOL;
+
+    // BIT_FRAMING
+    pub const START_SEND: u8 = 1 << 7;
+
+    // TX_CONTROL
+    pub const TX_ANTENNA_ENABLE: u8 = 0x03;
+
+    // STATUS2
+    pub const CRYPTO1_ON: u8 = 1 << 3;
+
+    // SAK
+    pub const SAK_CASCADE: u8 = 1 << 2;
+
+    // MIFARE response acknowledgement
+    pub const MF_ACK: u8 = 0x0A;
+    pub const MF_ACK_MASK: u8 = 0x0F;
+}
+
+pub mod values {
+    pub const TIMER_MODE: u8 = 0x8D;
+    pub const TIMER_PRESCALER: u8 = 0x3E;
+    pub const TIMER_RELOAD_H: u8 = 30;
+    pub const TIMER_RELOAD_L: u8 = 0;
+
+    pub const CRC_PRESET: u8 = 0x3D;
+    pub const ASK_MODULATION: u8 = 0x40; // (0x40 force 100% ASK)
+
+    // reg ops
+    pub const IRQ_CLEAR_MASK: u8 = 0x7F;
+    pub const FIFO_FLUSH: u8 = 0x80;
+
+    // picc framing
+    pub const NVB_ANTICOLL: u8 = 0x20;
+    pub const NVB_SELECT: u8 = 0x70;
+
+    // CRC and frame sizes
+    pub const CRC_SIZE: usize = 2;
+    pub const UID_SIZE: usize = 4;
+    pub const BCC_SIZE: usize = 1;
+    pub const UID_CL1_RESPONSE_SIZE: usize = UID_SIZE + BCC_SIZE;
+
+    pub const ATQA_SIZE: usize = 2;
+    pub const SAK_RESPONSE_SIZE: usize = 1 + CRC_SIZE;
+
+    // MIFARE classic 1k
+    pub const MF_KEY_SIZE: usize = 6;
+    pub const MF_BLOCK_SIZE: usize = 16;
+    pub const MF_AUTH_FRAME_SIZE: usize = 2 + MF_KEY_SIZE + UID_SIZE;
+    pub const MF_READWRITE_RESPONSE_SIZE: usize = MF_BLOCK_SIZE + CRC_SIZE;
+    pub const MF_WRITE_FRAME_SIZE: usize = MF_BLOCK_SIZE + CRC_SIZE;
+
+    pub const FIFO_CAPACITY: usize = 64;
+}
+
+const POLL_LIMIT: usize = 10_000;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mfrc522Error {
+    HardwareCommunicationTimeout,
+    SoftwareCommunicationTimeoutA,
+    SoftwareCommunicationTimeoutB,
+    CrcTimeout,
+    ProtocolError,
+    AuthenticationFailed,
+    AuthenticationHardwareTimeout,
+    InvalidResponseLength,
+    UidChecksumMismatch,
+    CrcMismatch,
+    ResponseBufferTooSmall,
+    WritecommandNotAcknowledged,
+    WriteDataNotAcknowledged,
 }
 
 pub struct Mfrc522<'a, Dm: DriverMode> {
@@ -94,25 +196,24 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
 
     pub fn init(&mut self) {
         // soft reset: 0x0F
-        self.write_reg(regs::COMMAND, 0x0F);
+        self.write_reg(regs::COMMAND, cmds::PCD_SOFT_RESET);
 
         // timer config
         // 0x8D automatic timer start on transmission and configs prescaler
-        self.write_reg(regs::T_MODE, 0x8D);
-        self.write_reg(regs::T_PRESCALER, 0x3E); // std config
+        self.write_reg(regs::T_MODE, values::TIMER_MODE);
+        self.write_reg(regs::T_PRESCALER, values::TIMER_PRESCALER); // std config
         // H/L = 30/0 ~> timer reload value of 7680? (default)
-        self.write_reg(regs::T_RELOAD_H, 30);
-        self.write_reg(regs::T_RELOAD_L, 0);
+        self.write_reg(regs::T_RELOAD_H, values::TIMER_RELOAD_H);
+        self.write_reg(regs::T_RELOAD_L, values::TIMER_RELOAD_L);
 
-        // crc preset (default)
-        self.write_reg(regs::MODE, 0x3D);
-        // ask modulation (0x40 force 100% ASK)
-        self.write_reg(regs::TX_ASK, 0x40);
+        // crc preset (default) and 100% ask modulation
+        self.write_reg(regs::MODE, values::CRC_PRESET);
+        self.write_reg(regs::TX_ASK, values::ASK_MODULATION);
 
         // enable antenna (bits 0 and 1 control antenna drivers)
         let tx_control = self.read_reg(regs::TX_CONTROL);
-        if tx_control & 0x03 != 0x03 {
-            self.set_bits(regs::TX_CONTROL, 0x03);
+        if tx_control & bits::TX_ANTENNA_ENABLE != bits::TX_ANTENNA_ENABLE {
+            self.set_bits(regs::TX_CONTROL, bits::TX_ANTENNA_ENABLE);
         }
     }
 
@@ -121,13 +222,13 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
         data: &[u8],
         tx_last_bits: u8,
         response: &mut [u8],
-    ) -> Result<usize, &'static str> {
+    ) -> Result<usize, Mfrc522Error> {
         // stop previous command
-        self.write_reg(regs::COMMAND, regs::PCD_IDLE);
+        self.write_reg(regs::COMMAND, cmds::PCD_IDLE);
         // clear interrupt flags
-        self.write_reg(regs::COM_IRQ, 0x7F);
+        self.write_reg(regs::COM_IRQ, values::IRQ_CLEAR_MASK);
         // flush fifo
-        self.write_reg(regs::FIFO_LEVEL, 0x80);
+        self.write_reg(regs::FIFO_LEVEL, values::FIFO_FLUSH);
 
         // load fifo and config last ransmitted bits
         for byte in data {
@@ -136,53 +237,46 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
         self.write_reg(regs::BIT_FRAMING, tx_last_bits);
 
         // start transceive
-        self.write_reg(regs::COMMAND, regs::PCD_TRANSCEIVE);
-        self.set_bits(regs::BIT_FRAMING, 0x80); // bit 7: StartSend
+        self.write_reg(regs::COMMAND, cmds::PCD_TRANSCEIVE);
+        self.set_bits(regs::BIT_FRAMING, bits::START_SEND);
 
         // wait for completion with timeout
         // closure to ensure transceive operation is always properly stopped
         let result = (|| {
-            for _ in 0..10_000 {
+            for _ in 0..POLL_LIMIT {
                 // irq: interrupt request
                 let irq = self.read_reg(regs::COM_IRQ);
 
                 // bit 5: RxIRq (receive operation completed)
                 // or bit 4: IdleIRq (cmd execution finished)
-                if irq & 0x30 != 0 {
+                if irq & (bits::IRQ_RX | bits::IRQ_IDLE) != 0 {
                     let error = self.read_reg(regs::ERROR);
 
-                    // error mask: 0x1B (conventional?)
-                    // covers:
-                    // - buffer overflow
-                    // - collision
-                    // - protocol error
-                    // - parity error
-                    // lacks:
-                    // - CRC error
-                    if error & 0x1B != 0 {
-                        return Err("mfrc522 protocol error");
+                    if error & bits::ERR_TRANSCEIVE_MASK != 0 {
+                        // better name for error?
+                        return Err(Mfrc522Error::ProtocolError);
                     }
                     return Ok(());
                 }
 
                 // distinct hardware and software timeout errors
                 // TimerIrq - timer expired
-                if irq & 0x01 != 0 {
-                    return Err("mfrc522 hardware timeout");
+                if irq & bits::IRQ_TIMER != 0 {
+                    return Err(Mfrc522Error::HardwareCommunicationTimeout);
                 }
             }
-            Err("mfrc522 software timeout")
+            return Err(Mfrc522Error::SoftwareCommunicationTimeoutB);
         })();
 
         // stop sending then call result closure
-        self.clear_bits(regs::BIT_FRAMING, 0x80);
-        self.write_reg(regs::COMMAND, regs::PCD_IDLE);
+        self.clear_bits(regs::BIT_FRAMING, bits::START_SEND);
+        self.write_reg(regs::COMMAND, cmds::PCD_IDLE);
         result?;
 
         // fifo level register gives num of bytes available
         let count = self.read_reg(regs::FIFO_LEVEL) as usize;
         if count > response.len() {
-            return Err("response buffer too small");
+            return Err(Mfrc522Error::ResponseBufferTooSmall);
         }
 
         // fifo data register read advances fifo read pointer
@@ -192,47 +286,51 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
         Ok(count)
     }
 
-    pub fn read_uid(&mut self) -> Result<[u8; 4], &'static str> {
+    pub fn read_uid(&mut self) -> Result<[u8; 4], Mfrc522Error> {
         // wake up cards in the field
-        let mut atqa = [0u8; 2];
-        let count = self.transceive(&[regs::PICC_REQA], 7, &mut atqa)?;
+        let mut atqa = [0u8; values::ATQA_SIZE];
+        let count = self.transceive(&[cmds::PICC_REQA], 7, &mut atqa)?;
         if count != 2 {
-            return Err("invalid atqa response");
+            return Err(Mfrc522Error::InvalidResponseLength);
         }
 
         // anticollision, cascade lvl 1
-        let mut response = [0u8; 5];
+        let mut response = [0u8; values::UID_CL1_RESPONSE_SIZE];
         // 0x20 specifies: Number of Valid bits (NVB) = 2bytes
         // 2bytes: cmd with NVB
-        let count = self.transceive(&[regs::PICC_ANTICOLL_CL1, 0x20], 0, &mut response)?;
-        if count != 5 {
-            return Err("Invalid UID reponse");
+        let count = self.transceive(
+            &[cmds::PICC_ANTICOLL_CL1, values::NVB_ANTICOLL],
+            0,
+            &mut response,
+        )?;
+        if count != values::UID_CL1_RESPONSE_SIZE {
+            return Err(Mfrc522Error::InvalidResponseLength);
         }
 
         // verify BCC (block check character), defined by XORing four preceding bytes
         let bcc = response[0] ^ response[1] ^ response[2] ^ response[3];
         if bcc != response[4] {
-            return Err("UID checksum mismatch");
+            return Err(Mfrc522Error::UidChecksumMismatch);
         }
 
         Ok([response[0], response[1], response[2], response[3]])
     }
 
-    fn calculate_crc(&mut self, data: &[u8]) -> Result<[u8; 2], &'static str> {
+    fn calculate_crc(&mut self, data: &[u8]) -> Result<[u8; 2], Mfrc522Error> {
         // stop previous command and clear CRC interrupt flag
-        self.write_reg(regs::COMMAND, regs::PCD_IDLE);
-        self.write_reg(regs::DIV_IRQ, 0x04);
+        self.write_reg(regs::COMMAND, cmds::PCD_IDLE);
+        self.write_reg(regs::DIV_IRQ, bits::IRQ_CRC);
 
         // flush and load data into fifo
-        self.write_reg(regs::FIFO_LEVEL, 0x80);
+        self.write_reg(regs::FIFO_LEVEL, values::FIFO_FLUSH);
         for byte in data {
             self.write_reg(regs::FIFO_DATA, *byte);
         }
 
         // start CRC calculation and wait for completion
-        self.write_reg(regs::COMMAND, regs::PCD_CALC_CRC);
+        self.write_reg(regs::COMMAND, cmds::PCD_CALC_CRC);
         let mut completed = false;
-        for _ in 0..10_000 {
+        for _ in 0..POLL_LIMIT {
             let irq = self.read_reg(regs::DIV_IRQ);
             if irq & 0x04 != 0 {
                 completed = true;
@@ -240,9 +338,9 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
             }
         }
         // stop CRC calc
-        self.write_reg(regs::COMMAND, regs::PCD_IDLE);
+        self.write_reg(regs::COMMAND, cmds::PCD_IDLE);
         if !completed {
-            return Err("CRC calculation timeout");
+            return Err(Mfrc522Error::CrcTimeout);
         }
 
         // low byte first CRC transmission
@@ -253,12 +351,12 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
 
     // returns SAK
     // if (sak & 0x04 != 0) => additional cascade lvl required
-    pub fn select_card(&mut self, uid: [u8; 4]) -> Result<u8, &'static str> {
+    pub fn select_card(&mut self, uid: [u8; 4]) -> Result<u8, Mfrc522Error> {
         // calc bcc
         let bcc = uid[0] ^ uid[1] ^ uid[2] ^ uid[3];
         let mut frame = [
-            regs::PICC_ANTICOLL_CL1,
-            0x70,
+            cmds::PICC_ANTICOLL_CL1,
+            values::NVB_SELECT,
             uid[0],
             uid[1],
             uid[2],
@@ -272,16 +370,16 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
         frame[7] = crc[0];
         frame[8] = crc[1];
         // send SELECT and receive CRC_A + SAK
-        let mut response = [0u8; 3];
+        let mut response = [0u8; values::SAK_RESPONSE_SIZE];
         let count = self.transceive(&frame, 0, &mut response)?;
 
         if count != 3 {
-            return Err("invalid SAK response length");
+            return Err(Mfrc522Error::InvalidResponseLength);
         }
 
         let crc = self.calculate_crc(&response[..1])?;
         if response[1] != crc[0] || response[2] != crc[1] {
-            return Err("SAK CRC mispatch");
+            return Err(Mfrc522Error::CrcMismatch);
         }
 
         Ok(response[0])
@@ -292,15 +390,15 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
         block: u8,
         key: &[u8; 6],
         uid: &[u8; 4],
-    ) -> Result<(), &'static str> {
+    ) -> Result<(), Mfrc522Error> {
         // stop previous cmds and clear com irq flags, then flush fifo
-        self.write_reg(regs::COMMAND, regs::PCD_IDLE);
-        self.write_reg(regs::COM_IRQ, 0x7F);
-        self.write_reg(regs::FIFO_LEVEL, 0x80);
+        self.write_reg(regs::COMMAND, cmds::PCD_IDLE);
+        self.write_reg(regs::COM_IRQ, values::IRQ_CLEAR_MASK);
+        self.write_reg(regs::FIFO_LEVEL, values::FIFO_FLUSH);
 
         // build auth frame
-        let mut frame = [0u8; 12];
-        frame[0] = 0x60;
+        let mut frame = [0u8; values::MF_AUTH_FRAME_SIZE];
+        frame[0] = cmds::PICC_MF_AUTH_KEY_A;
         frame[1] = block;
         frame[2..8].copy_from_slice(key);
         frame[8..12].copy_from_slice(uid);
@@ -309,93 +407,99 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
         }
 
         // start authentiaction
-        self.write_reg(regs::COMMAND, regs::PCD_MF_AUTHENT);
+        self.write_reg(regs::COMMAND, cmds::PCD_MF_AUTHENT);
         let mut completed = false;
-        for _ in 0..10_000 {
-            let irq = self.read_reg(regs::COM_IRQ);
-            if irq & 0x10 != 0 {
-                completed = true;
-                break;
+        let result = (|| {
+            for _ in 0..POLL_LIMIT {
+                let irq = self.read_reg(regs::COM_IRQ);
+                if irq & bits::IRQ_IDLE != 0 {
+                    let error = self.read_reg(regs::ERROR);
+                    if error & bits::ERR_AUTH_MASK != 0 {
+                        self.write_reg(regs::COMMAND, cmds::PCD_IDLE);
+                        return Err(Mfrc522Error::AuthenticationFailed);
+                    }
+
+                    let status = self.read_reg(regs::STATUS2);
+                    if status & bits::CRYPTO1_ON == 0 {
+                        // check crypto1 activation
+                        self.write_reg(regs::STATUS2, cmds::PCD_IDLE);
+                        return Err(Mfrc522Error::AuthenticationFailed);
+                    }
+
+                    return Ok::<(), Mfrc522Error>(());
+                }
+
+                // TimerIrq - timer expired
+                if irq & bits::IRQ_TIMER != 0 {
+                    return Err(Mfrc522Error::AuthenticationHardwareTimeout);
+                }
             }
-
-            // TimerIrq - timer expired
-            if irq & 0x01 != 0 {
-                break;
-            }
-        }
-        if !completed {
-            self.write_reg(regs::COMMAND, regs::PCD_IDLE);
-            return Err("authentication hardware timeout");
-        }
-
-        let error = self.read_reg(regs::ERROR);
-        if error & 0x13 != 0 {
-            self.write_reg(regs::COMMAND, regs::PCD_IDLE);
-            return Err("authentication failed");
-        }
-
-        let status = self.read_reg(regs::STATUS2);
-        if status & 0x08 == 0 {
-            // check crypto1 activation
-            self.write_reg(regs::STATUS2, regs::PCD_IDLE);
-            return Err("authentication failed");
+            Err(Mfrc522Error::SoftwareCommunicationTimeoutA)
+        })();
+        if result.is_err() {
+            self.write_reg(regs::COMMAND, cmds::PCD_IDLE);
+            self.stop_crypto();
         }
 
         // successful authentication sets bit 3
-        Ok(())
+        result
     }
 
-    pub fn read_block(&mut self, block: u8) -> Result<[u8; 16], &'static str> {
-        let mut frame = [0x30, block, 0, 0];
+    pub fn read_block(&mut self, block: u8) -> Result<[u8; values::MF_BLOCK_SIZE], Mfrc522Error> {
+        let mut frame = [cmds::PICC_MF_READ, block, 0, 0];
         let crc = self.calculate_crc(&frame[..2])?;
         frame[2] = crc[0];
         frame[3] = crc[1];
-        let mut response = [0u8; 18];
+        let mut response = [0u8; values::MF_READWRITE_RESPONSE_SIZE];
         let count = self.transceive(&frame, 0, &mut response)?;
 
-        if count != 18 {
-            return Err("invalid block response length");
+        if count != values::MF_READWRITE_RESPONSE_SIZE {
+            return Err(Mfrc522Error::InvalidResponseLength);
         }
 
         // verify crc
-        let crc = self.calculate_crc(&response[..16])?;
+        let crc = self.calculate_crc(&response[..values::MF_BLOCK_SIZE])?;
         if response[16] != crc[0] || response[17] != crc[1] {
-            return Err("block CRC mismatch");
+            return Err(Mfrc522Error::CrcMismatch);
         }
-        let mut data = [0u8; 16];
-        data.copy_from_slice(&response[..16]);
+        let mut data = [0u8; values::MF_BLOCK_SIZE];
+        data.copy_from_slice(&response[..values::MF_BLOCK_SIZE]);
 
         Ok(data)
     }
 
-    pub fn write_block(&mut self, block: u8, data: &[u8; 16]) -> Result<(), &'static str> {
-        let mut frame = [0xA0, block, 0, 0];
+    pub fn write_block(
+        &mut self,
+        block: u8,
+        data: &[u8; values::MF_BLOCK_SIZE],
+    ) -> Result<(), Mfrc522Error> {
+        let mut frame = [cmds::PICC_MF_WRITE, block, 0, 0];
 
         let crc = self.calculate_crc(&frame[..2])?;
         frame[2] = crc[0];
         frame[3] = crc[1];
-        let mut response = [0u8; 18];
+        let mut response = [0u8; values::MF_READWRITE_RESPONSE_SIZE];
         let count = self.transceive(&frame, 0, &mut response)?;
 
-        if count != 1 || response[0] & 0x0F != 0x0A {
-            return Err("write command not acknowledged");
+        if count != 1 || response[0] & bits::MF_ACK_MASK != bits::MF_ACK {
+            return Err(Mfrc522Error::WritecommandNotAcknowledged);
         }
 
-        let mut frame = [0u8; 18];
-        frame[..16].copy_from_slice(data);
-        let crc = self.calculate_crc(&frame[..16])?;
+        let mut frame = [0u8; values::MF_WRITE_FRAME_SIZE];
+        frame[..MF_BLOCK_SIZE].copy_from_slice(data);
+        let crc = self.calculate_crc(&frame[..values::MF_BLOCK_SIZE])?;
         frame[16] = crc[0];
         frame[17] = crc[1];
 
         let count = self.transceive(&frame, 0, &mut response)?;
-        if count != 1 || response[0] & 0x0F != 0x0A {
-            return Err("write data not acknowledged");
+        if count != 1 || response[0] & bits::MF_ACK_MASK != bits::MF_ACK {
+            return Err(Mfrc522Error::WriteDataNotAcknowledged);
         }
 
         Ok(())
     }
 
     pub fn stop_crypto(&mut self) {
-        self.clear_bits(regs::STATUS2, 0x08);
+        self.clear_bits(regs::STATUS2, bits::CRYPTO1_ON);
     }
 }

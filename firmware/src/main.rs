@@ -19,7 +19,7 @@ use log::info;
 
 use ds18b20::{Onewire, RomAddress};
 use ina219::{CALIBRATION_VAL, Ina219};
-use mfrc522::{Mfrc522, regs};
+use mfrc522::{Mfrc522, Mfrc522Error, regs};
 
 const TEST_BLOCK: u8 = 1;
 const DEFAULT_KEY: [u8; 6] = [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF];
@@ -102,7 +102,7 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
                             info!("rfid: card selected succesfully");
 
                             // closure to ensure crypto is stopped even if read/write errors
-                            let result: core::result::Result<(), &'static str> = (|| {
+                            let result: core::result::Result<(), Mfrc522Error> = (|| {
                                 mfrc.authenticate(TEST_BLOCK, &DEFAULT_KEY, &uid)?;
                                 info!("rfid: authentication successful");
                                 let original = mfrc.read_block(TEST_BLOCK)?;

@@ -265,7 +265,7 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
                     return Err(Mfrc522Error::HardwareCommunicationTimeout);
                 }
             }
-            return Err(Mfrc522Error::SoftwareCommunicationTimeoutB);
+            Err(Mfrc522Error::SoftwareCommunicationTimeoutB)
         })();
 
         // stop sending then call result closure
@@ -408,7 +408,7 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
 
         // start authentiaction
         self.write_reg(regs::COMMAND, cmds::PCD_MF_AUTHENT);
-        let mut completed = false;
+        let _completed = false;
         let result = (|| {
             for _ in 0..POLL_LIMIT {
                 let irq = self.read_reg(regs::COM_IRQ);

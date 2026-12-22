@@ -135,8 +135,8 @@ const POLL_LIMIT: usize = 10_000;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mfrc522Error {
     HardwareCommunicationTimeout,
-    SoftwareCommunicationTimeoutA,
-    SoftwareCommunicationTimeoutB,
+    SoftwareCommunicationTimeoutAuth,
+    SoftwareCommunicationTimeoutTransceive,
     CrcTimeout,
     ProtocolError,
     AuthenticationFailed,
@@ -265,7 +265,7 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
                     return Err(Mfrc522Error::HardwareCommunicationTimeout);
                 }
             }
-            Err(Mfrc522Error::SoftwareCommunicationTimeoutB)
+            Err(Mfrc522Error::SoftwareCommunicationTimeoutTransceive)
         })();
 
         // stop sending then call result closure
@@ -290,7 +290,7 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
         // wake up cards in the field
         let mut atqa = [0u8; values::ATQA_SIZE];
         let count = self.transceive(&[cmds::PICC_REQA], 7, &mut atqa)?;
-        if count != 2 {
+        if count != values::ATQA_SIZE {
             return Err(Mfrc522Error::InvalidResponseLength);
         }
 
@@ -373,7 +373,7 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
         let mut response = [0u8; values::SAK_RESPONSE_SIZE];
         let count = self.transceive(&frame, 0, &mut response)?;
 
-        if count != 3 {
+        if count != values::SAK_RESPONSE_SIZE {
             return Err(Mfrc522Error::InvalidResponseLength);
         }
 
@@ -396,6 +396,9 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
         self.write_reg(regs::COM_IRQ, values::IRQ_CLEAR_MASK);
         self.write_reg(regs::FIFO_LEVEL, values::FIFO_FLUSH);
 
+        // let's do not inherit previous crypto sessions...
+        self.stop_crypto();
+
         // build auth frame
         let mut frame = [0u8; values::MF_AUTH_FRAME_SIZE];
         frame[0] = cmds::PICC_MF_AUTH_KEY_A;
@@ -407,22 +410,19 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
         }
 
         // start authentiaction
+        // successful authentication sets bit 3
         self.write_reg(regs::COMMAND, cmds::PCD_MF_AUTHENT);
-        let _completed = false;
         let result = (|| {
             for _ in 0..POLL_LIMIT {
                 let irq = self.read_reg(regs::COM_IRQ);
                 if irq & bits::IRQ_IDLE != 0 {
                     let error = self.read_reg(regs::ERROR);
                     if error & bits::ERR_AUTH_MASK != 0 {
-                        self.write_reg(regs::COMMAND, cmds::PCD_IDLE);
                         return Err(Mfrc522Error::AuthenticationFailed);
                     }
 
                     let status = self.read_reg(regs::STATUS2);
                     if status & bits::CRYPTO1_ON == 0 {
-                        // check crypto1 activation
-                        self.write_reg(regs::STATUS2, cmds::PCD_IDLE);
                         return Err(Mfrc522Error::AuthenticationFailed);
                     }
 
@@ -434,14 +434,13 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
                     return Err(Mfrc522Error::AuthenticationHardwareTimeout);
                 }
             }
-            Err(Mfrc522Error::SoftwareCommunicationTimeoutA)
+            Err(Mfrc522Error::SoftwareCommunicationTimeoutAuth)
         })();
         if result.is_err() {
             self.write_reg(regs::COMMAND, cmds::PCD_IDLE);
             self.stop_crypto();
         }
 
-        // successful authentication sets bit 3
         result
     }
 

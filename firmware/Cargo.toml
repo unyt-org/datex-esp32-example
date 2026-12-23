@@ -21,6 +21,8 @@ datex-embedded = { version = "0.0.2", features = ["websocket-client-tls", "esp_s
 ina219 = { path = "../driver/ina219/" }
 ds18b20 = { path = "../driver/ds18b20/" }
 mfrc522 = { path = "../driver/mfrc522/" }
+datex-impls-esp32 = { version = "0.0.1" }
+datex-facades = { version = "0.0.1" }
 
 [features]
 target_esp32 = ["esp-hal/esp32", "esp-rtos/esp32", "esp-println/esp32", "datex-embedded/target_esp32"]

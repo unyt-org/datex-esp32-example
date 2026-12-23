@@ -196,7 +196,7 @@ build-image-esp32c2-logs = [
 rustflags = ["-C", "link-arg=-nostartfiles"]
 
 [target.xtensa-esp32s3-none-elf]
-rustflags = ["-C", "link-arg=-nostartfiles"]
+rustflags = ["-C", "link-arg=-nostartfiles", '--cfg', 'getrandom_backend="custom"']
 
 [target.riscv32imc-unknown-none-elf]
 rustflags = ["-C", "link-arg=-nostartfiles"]

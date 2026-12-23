@@ -21,6 +21,14 @@ use ds18b20::{Onewire, RomAddress};
 use ina219::{CALIBRATION_VAL, Ina219};
 use mfrc522::{Mfrc522, Mfrc522Error, regs};
 
+use datex_facades::crypto::{Crypto, CryptoVault};
+use datex_impls_esp32::crypto::CryptoEsp32;
+
+use esp_hal::DriverMode;
+use esp_hal::aes::Aes;
+use esp_hal::gpio::DriveMode;
+use esp_hal::gpio::{Input, InputConfig, Pull};
+
 const TEST_BLOCK: u8 = 1;
 const DEFAULT_KEY: [u8; 6] = [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF];
 
@@ -31,6 +39,57 @@ const TEST_DATA: [u8; 16] = [
 #[datex_embedded::main("../config.dx")]
 async fn main(runtime: Runtime, ctx: Esp32Context) {
     info!("Endpoint: {:?}", runtime.endpoint());
+
+    // setup keypad
+    let row_config = OutputConfig::default().with_drive_mode(DriveMode::OpenDrain);
+
+    let mut keypad_rows = [
+        Output::new(ctx.peripherals.GPIO6, Level::High, row_config), // D3 -> R1
+        Output::new(ctx.peripherals.GPIO7, Level::High, row_config), // D4 -> R2
+        Output::new(ctx.peripherals.GPIO8, Level::High, row_config), // D5 -> R3
+        Output::new(ctx.peripherals.GPIO9, Level::High, row_config), // D6 -> R4
+    ];
+
+    let col_config = InputConfig::default().with_pull(Pull::Up);
+    let keypad_cols = [
+        Input::new(ctx.peripherals.GPIO10, col_config), // D7 -> C1
+        Input::new(ctx.peripherals.GPIO13, col_config), // A6/D23 -> C2
+        Input::new(ctx.peripherals.GPIO14, col_config), // A7/D24 -> C3
+    ];
+
+    const KEYS: [[char; 3]; 4] = [
+        ['1', '2', '3'],
+        ['4', '5', '6'],
+        ['7', '8', '9'],
+        ['*', '0', '#'],
+    ];
+    // debouncing state
+    let mut candidate = [[false; 3]; 4];
+    let mut stable = [[false; 3]; 4];
+    let mut stable_samples = [[0u8; 3]; 4];
+    // keypad input state
+    let mut keypad_input_idx = 0u8;
+    let mut keypad_input = ['0'; 5];
+
+    /*
+    // crypto test...
+    let mut aes = Aes::new(ctx.peripherals.AES);
+    let mut key = [0u8; 32];
+    for (i, val) in key.iter_mut().enumerate() {
+        if i % 2 == 0 {
+            *val = 1;
+        }
+    }
+    let iv = [0u8; 16];
+    let plaintext = &[19u8, 17u8, 13u8, 11u8, 7u8, 5u8, 3u8, 2u8, 254u8];
+    let y = CryptoEsp32::aes_ctr(&mut aes, &key, &iv, plaintext)
+        .await
+        .unwrap();
+    let x = CryptoEsp32::aes_ctr(&mut aes, &key, &iv, &y).await.unwrap();
+    assert_eq!(&x, plaintext);
+    assert_ne!(&y, plaintext);
+    info!("Roundtripped matches plaintext but ciphertext does not");
+    */
 
     // set up I2C for the INA219.
     let i2c = I2c::new(ctx.peripherals.I2C0, I2cConfig::default())
@@ -86,6 +145,55 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
         sleep(Duration::from_secs(5)).await;
         led.set_high();
 
+        //
+        loop {
+            let mut raw = [[false; 3]; 4];
+            for row in 0..4 {
+                for pin in keypad_rows.iter_mut() {
+                    pin.set_high();
+                }
+
+                sleep(Duration::from_millis(2)).await;
+                keypad_rows[row].set_low();
+                sleep(Duration::from_millis(2)).await;
+
+                for col in 0..3 {
+                    raw[row][col] = keypad_cols[col].is_low();
+                }
+
+                keypad_rows[row].set_high();
+            }
+
+            for row in 0..4 {
+                for col in 0..3 {
+                    if raw[row][col] != candidate[row][col] {
+                        candidate[row][col] = raw[row][col];
+                        stable_samples[row][col] = 0;
+                    } else {
+                        stable_samples[row][col] = stable_samples[row][col].saturating_add(1);
+                    }
+
+                    if stable_samples[row][col] >= 3 && stable[row][col] != candidate[row][col] {
+                        stable[row][col] = candidate[row][col];
+                        if stable[row][col] {
+                            info!("key down: {} (row={}, col={})", KEYS[row][col], row, col,);
+                            keypad_input[keypad_input_idx as usize] = KEYS[row][col];
+                            keypad_input_idx += 1;
+                        } else {
+                            info!("key released: {}", KEYS[row][col]);
+                        }
+                    }
+                }
+            }
+            if keypad_input_idx == 5 {
+                info!("Keypad input: {:?}", keypad_input);
+                keypad_input_idx = 0;
+                break;
+            }
+
+            sleep(Duration::from_millis(10)).await;
+        }
+
         match mfrc.read_uid() {
             Ok(uid) => {
                 info!(
@@ -105,8 +213,11 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
                             let result: core::result::Result<(), Mfrc522Error> = (|| {
                                 mfrc.authenticate(TEST_BLOCK, &DEFAULT_KEY, &uid)?;
                                 info!("rfid: authentication successful");
-                                let original = mfrc.read_block(TEST_BLOCK)?;
-                                info!("rfid: original block: {:02X?}", original);
+                                let original_a = mfrc.read_block(TEST_BLOCK)?;
+                                info!("rfid: original block 1: {:02X?}", original_a);
+                                info!("rfid: authentication successful");
+                                let original_b = mfrc.read_block(TEST_BLOCK + 1)?;
+                                info!("rfid: original block 2: {:02X?}", original_b);
 
                                 /*
                                 // write test data

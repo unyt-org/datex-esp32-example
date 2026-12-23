@@ -29,11 +29,19 @@ use esp_hal::aes::Aes;
 use esp_hal::gpio::DriveMode;
 use esp_hal::gpio::{Input, InputConfig, Pull};
 
+const TEST_PIN: [char; 5] = ['5', '5', '5', '5', '5'];
 const TEST_BLOCK: u8 = 1;
 const DEFAULT_KEY: [u8; 6] = [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF];
 
 const TEST_DATA: [u8; 16] = [
     0x01, 0x03, 0x05, 0x07, 0x11, 0x13, 0x17, 0x19, 0x01, 0x03, 0x05, 0x07, 0x11, 0x13, 0x17, 0x19,
+];
+
+const KEYPAD_KEYS: [[char; 3]; 4] = [
+    ['1', '2', '3'],
+    ['4', '5', '6'],
+    ['7', '8', '9'],
+    ['*', '0', '#'],
 ];
 
 #[datex_embedded::main("../config.dx")]
@@ -57,16 +65,11 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
         Input::new(ctx.peripherals.GPIO14, col_config), // A7/D24 -> C3
     ];
 
-    const KEYS: [[char; 3]; 4] = [
-        ['1', '2', '3'],
-        ['4', '5', '6'],
-        ['7', '8', '9'],
-        ['*', '0', '#'],
-    ];
+    let mut keypad_raw = [[false; 3]; 4];
     // debouncing state
-    let mut candidate = [[false; 3]; 4];
-    let mut stable = [[false; 3]; 4];
-    let mut stable_samples = [[0u8; 3]; 4];
+    let mut keypad_candidate = [[false; 3]; 4];
+    let mut keypad_stable = [[false; 3]; 4];
+    let mut keypad_stable_samples = [[0u8; 3]; 4];
     // keypad input state
     let mut keypad_input_idx = 0u8;
     let mut keypad_input = ['0'; 5];
@@ -145,55 +148,6 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
         sleep(Duration::from_secs(5)).await;
         led.set_high();
 
-        //
-        loop {
-            let mut raw = [[false; 3]; 4];
-            for row in 0..4 {
-                for pin in keypad_rows.iter_mut() {
-                    pin.set_high();
-                }
-
-                sleep(Duration::from_millis(2)).await;
-                keypad_rows[row].set_low();
-                sleep(Duration::from_millis(2)).await;
-
-                for col in 0..3 {
-                    raw[row][col] = keypad_cols[col].is_low();
-                }
-
-                keypad_rows[row].set_high();
-            }
-
-            for row in 0..4 {
-                for col in 0..3 {
-                    if raw[row][col] != candidate[row][col] {
-                        candidate[row][col] = raw[row][col];
-                        stable_samples[row][col] = 0;
-                    } else {
-                        stable_samples[row][col] = stable_samples[row][col].saturating_add(1);
-                    }
-
-                    if stable_samples[row][col] >= 3 && stable[row][col] != candidate[row][col] {
-                        stable[row][col] = candidate[row][col];
-                        if stable[row][col] {
-                            info!("key down: {} (row={}, col={})", KEYS[row][col], row, col,);
-                            keypad_input[keypad_input_idx as usize] = KEYS[row][col];
-                            keypad_input_idx += 1;
-                        } else {
-                            info!("key released: {}", KEYS[row][col]);
-                        }
-                    }
-                }
-            }
-            if keypad_input_idx == 5 {
-                info!("Keypad input: {:?}", keypad_input);
-                keypad_input_idx = 0;
-                break;
-            }
-
-            sleep(Duration::from_millis(10)).await;
-        }
-
         match mfrc.read_uid() {
             Ok(uid) => {
                 info!(
@@ -208,36 +162,105 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
                             info!("rfid: further cascade level required");
                         } else {
                             info!("rfid: card selected succesfully");
+                            info!("rfid: enter pin...");
 
-                            // closure to ensure crypto is stopped even if read/write errors
-                            let result: core::result::Result<(), Mfrc522Error> = (|| {
-                                mfrc.authenticate(TEST_BLOCK, &DEFAULT_KEY, &uid)?;
-                                info!("rfid: authentication successful");
-                                let original_a = mfrc.read_block(TEST_BLOCK)?;
-                                info!("rfid: original block 1: {:02X?}", original_a);
-                                info!("rfid: authentication successful");
-                                let original_b = mfrc.read_block(TEST_BLOCK + 1)?;
-                                info!("rfid: original block 2: {:02X?}", original_b);
+                            // loop for keypad input
+                            loop {
+                                for row in 0..4 {
+                                    for pin in keypad_rows.iter_mut() {
+                                        pin.set_high();
+                                    }
 
-                                /*
-                                // write test data
-                                mfrc.write_block(TEST_BLOCK, &TEST_DATA);
-                                info!("rfid: Write successful");
-                                let actual = mfrc.read_block(TEST_BLOCK)?;
-                                info!("rfid: readback block: {:02X?}", actual);
-                                if actual == TEST_DATA {
-                                    info!("rfid: write verifed");
-                                } else {
-                                    info!("rfid: write failed - readback mismatch");
+                                    sleep(Duration::from_millis(2)).await;
+                                    keypad_rows[row].set_low();
+                                    sleep(Duration::from_millis(2)).await;
+
+                                    for col in 0..3 {
+                                        keypad_raw[row][col] = keypad_cols[col].is_low();
+                                    }
+
+                                    keypad_rows[row].set_high();
                                 }
-                                */
-                                Ok(())
-                            })(
-                            );
 
-                            mfrc.stop_crypto();
-                            if let Err(err) = result {
-                                info!("rfid: opration failed: {:?}", err);
+                                for row in 0..4 {
+                                    for col in 0..3 {
+                                        if keypad_raw[row][col] != keypad_candidate[row][col] {
+                                            keypad_candidate[row][col] = keypad_raw[row][col];
+                                            keypad_stable_samples[row][col] = 0;
+                                        } else {
+                                            keypad_stable_samples[row][col] =
+                                                keypad_stable_samples[row][col].saturating_add(1);
+                                        }
+
+                                        if keypad_stable_samples[row][col] >= 3
+                                            && keypad_stable[row][col] != keypad_candidate[row][col]
+                                        {
+                                            keypad_stable[row][col] = keypad_candidate[row][col];
+                                            if keypad_stable[row][col] {
+                                                /*
+                                                info!(
+                                                    "key down: {} (row={}, col={})",
+                                                    KEYPAD_KEYS[row][col], row, col,
+                                                );
+                                                */
+                                                keypad_input[keypad_input_idx as usize] =
+                                                    KEYPAD_KEYS[row][col];
+                                                keypad_input_idx += 1;
+                                            } else {
+                                                // info!("key released: {}", KEYPAD_KEYS[row][col]);
+                                            }
+                                        }
+                                    }
+                                }
+                                if keypad_input_idx == 5 {
+                                    if keypad_input == TEST_PIN {
+                                        info!("rfid: access granted.");
+
+                                        // closure to ensure crypto is stopped even if read/write errors
+                                        let result: core::result::Result<(), Mfrc522Error> =
+                                            (|| {
+                                                mfrc.authenticate(TEST_BLOCK, &DEFAULT_KEY, &uid)?;
+                                                info!("rfid: authentication successful");
+                                                let original_a = mfrc.read_block(TEST_BLOCK)?;
+                                                info!(
+                                                    "rfid: original block 1: {:02X?}",
+                                                    original_a
+                                                );
+                                                info!("rfid: authentication successful");
+                                                let original_b = mfrc.read_block(TEST_BLOCK + 1)?;
+                                                info!(
+                                                    "rfid: original block 2: {:02X?}",
+                                                    original_b
+                                                );
+
+                                                /*
+                                                // write test data
+                                                mfrc.write_block(TEST_BLOCK, &TEST_DATA);
+                                                info!("rfid: Write successful");
+                                                let actual = mfrc.read_block(TEST_BLOCK)?;
+                                                info!("rfid: readback block: {:02X?}", actual);
+                                                if actual == TEST_DATA {
+                                                    info!("rfid: write verifed");
+                                                } else {
+                                                    info!("rfid: write failed - readback mismatch");
+                                                }
+                                                */
+                                                Ok(())
+                                            })();
+
+                                        mfrc.stop_crypto();
+                                        if let Err(err) = result {
+                                            info!("rfid: opration failed: {:?}", err);
+                                        }
+                                    } else {
+                                        info!("rfid: access denied.");
+                                    }
+                                    keypad_input_idx = 0;
+                                    keypad_input = ['0'; 5];
+                                    break; // break keypad input loop
+                                }
+
+                                sleep(Duration::from_millis(10)).await;
                             }
                         }
                     }

@@ -211,6 +211,7 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
     let rfid_rst = Output::new(ctx.peripherals.GPIO18, Level::High, OutputConfig::default()); // D9
 
     let mut mfrc = Mfrc522::new(spi, rfid_cs, rfid_rst);
+    let mut read_flag = true; // default true, if false -> write
     let version = mfrc.read_reg(regs::VERSION);
     info!("mfrc522 version: {:#04x}", version); // expecting 0x92
     mfrc.init();
@@ -249,18 +250,23 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
                                     match keypad_input[0] {
                                         '#' => {
                                             // do something
-                                            info!("rfid: #")
+                                            info!("rfid: # read");
+                                            read_flag = true;
                                         }
                                         '*' => {
                                             // do something else
-                                            info!("rfid: *")
+                                            info!("rfid: * write");
+                                            read_flag = false;
                                         }
                                         _ => {
                                             info!(
                                                 "rfid: no such command. resetting previous inputs."
                                             );
+                                            // cleanup inputs
                                             keypad_input = ['0'; 6];
                                             keypad_input_idx = 0;
+                                            // cleanup flags
+                                            read_flag = true;
                                         }
                                     }
 
@@ -272,30 +278,48 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
                                             (|| {
                                                 mfrc.authenticate(TEST_BLOCK, &DEFAULT_KEY, &uid)?;
                                                 info!("rfid: authentication successful");
-                                                let original_a = mfrc.read_block(TEST_BLOCK)?;
-                                                info!(
-                                                    "rfid: original block 1: {:02X?}",
-                                                    original_a
-                                                );
-                                                info!("rfid: authentication successful");
-                                                let original_b = mfrc.read_block(TEST_BLOCK + 1)?;
-                                                info!(
-                                                    "rfid: original block 2: {:02X?}",
-                                                    original_b
-                                                );
 
-                                                /*
-                                                // write test data
-                                                mfrc.write_block(TEST_BLOCK, &TEST_DATA);
-                                                info!("rfid: Write successful");
-                                                let actual = mfrc.read_block(TEST_BLOCK)?;
-                                                info!("rfid: readback block: {:02X?}", actual);
-                                                if actual == TEST_DATA {
-                                                    info!("rfid: write verifed");
+                                                if read_flag {
+                                                    let original_a = mfrc.read_block(TEST_BLOCK)?;
+                                                    info!(
+                                                        "rfid: read block 1: {:02X?}",
+                                                        original_a
+                                                    );
+                                                    let original_b =
+                                                        mfrc.read_block(TEST_BLOCK + 1)?;
+                                                    info!(
+                                                        "rfid: read block 2: {:02X?}",
+                                                        original_b
+                                                    );
                                                 } else {
-                                                    info!("rfid: write failed - readback mismatch");
+                                                    // generate and write random data
+                                                    let x: [u8; 16] =
+                                                        <CryptoEsp32 as Crypto>::random_bytes(16)
+                                                            .try_into()
+                                                            .unwrap();
+                                                    let y: [u8; 16] =
+                                                        <CryptoEsp32 as Crypto>::random_bytes(16)
+                                                            .try_into()
+                                                            .unwrap();
+                                                    mfrc.write_block(TEST_BLOCK, &x);
+                                                    mfrc.write_block(TEST_BLOCK + 1, &y);
+                                                    info!("rfid: write successful");
+
+                                                    // readback to verify write op
+                                                    let actual_a = mfrc.read_block(TEST_BLOCK)?;
+                                                    let actual_b =
+                                                        mfrc.read_block(TEST_BLOCK + 1)?;
+
+                                                    if actual_a == x && actual_b == y {
+                                                        info!(
+                                                            "rfid: write verifed - readback match"
+                                                        );
+                                                    } else {
+                                                        info!(
+                                                            "rfid: write failed - readback mismatch"
+                                                        );
+                                                    }
                                                 }
-                                                */
                                                 Ok(())
                                             })();
 

@@ -44,6 +44,81 @@ const KEYPAD_KEYS: [[char; 3]; 4] = [
     ['*', '0', '#'],
 ];
 
+pub struct Keypad<'d> {
+    rows: [Output<'d>; 4],
+    cols: [Input<'d>; 3],
+
+    raw: [[bool; 3]; 4],
+    candidate: [[bool; 3]; 4],
+    stable: [[bool; 3]; 4],
+    stable_samples: [[u8; 3]; 4],
+}
+
+impl<'d> Keypad<'d> {
+    fn new(rows: [Output<'d>; 4], cols: [Input<'d>; 3]) -> Self {
+        Self {
+            rows,
+            cols,
+            raw: [[false; 3]; 4],
+            candidate: [[false; 3]; 4],
+            stable: [[false; 3]; 4],
+            stable_samples: [[0u8; 3]; 4],
+        }
+    }
+
+    async fn scan_matrix(&mut self) {
+        for row in 0..4 {
+            for pin in self.rows.iter_mut() {
+                pin.set_high();
+            }
+
+            sleep(Duration::from_millis(2)).await;
+            self.rows[row].set_low();
+            sleep(Duration::from_millis(2)).await;
+
+            for col in 0..3 {
+                self.raw[row][col] = self.cols[col].is_low();
+            }
+
+            self.rows[row].set_high();
+        }
+    }
+
+    fn debounce(&mut self) -> Option<char> {
+        let mut possibly_input_char = None;
+        for row in 0..4 {
+            for col in 0..3 {
+                if self.raw[row][col] != self.candidate[row][col] {
+                    self.candidate[row][col] = self.raw[row][col];
+                    self.stable_samples[row][col] = 0;
+                } else {
+                    self.stable_samples[row][col] = self.stable_samples[row][col].saturating_add(1);
+                }
+
+                if self.stable_samples[row][col] >= 3
+                    && self.stable[row][col] != self.candidate[row][col]
+                {
+                    self.stable[row][col] = self.candidate[row][col];
+                    if self.stable[row][col] {
+                        /*
+                        info!(
+                            "key down: {} (row={}, col={})",
+                            KEYPAD_KEYS[row][col], row, col,
+                        );
+                        */
+                        // keypad_input[keypad_input_idx as usize] = KEYPAD_KEYS[row][col];
+                        // keypad_input_idx += 1;
+                        possibly_input_char = Some(KEYPAD_KEYS[row][col]);
+                    } else {
+                        // info!("key released: {}", KEYPAD_KEYS[row][col]);
+                    }
+                }
+            }
+        }
+        possibly_input_char
+    }
+}
+
 #[datex_embedded::main("../config.dx")]
 async fn main(runtime: Runtime, ctx: Esp32Context) {
     info!("Endpoint: {:?}", runtime.endpoint());
@@ -64,14 +139,10 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
         Input::new(ctx.peripherals.GPIO13, col_config), // A6/D23 -> C2
         Input::new(ctx.peripherals.GPIO14, col_config), // A7/D24 -> C3
     ];
+    let mut keypad = Keypad::new(keypad_rows, keypad_cols);
 
-    let mut keypad_raw = [[false; 3]; 4];
-    // debouncing state
-    let mut keypad_candidate = [[false; 3]; 4];
-    let mut keypad_stable = [[false; 3]; 4];
-    let mut keypad_stable_samples = [[0u8; 3]; 4];
     // keypad input state
-    let mut keypad_input_idx = 0u8;
+    let mut keypad_input_idx: usize = 0;
     let mut keypad_input = ['0'; 5];
 
     /*
@@ -166,52 +237,12 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
 
                             // loop for keypad input
                             loop {
-                                for row in 0..4 {
-                                    for pin in keypad_rows.iter_mut() {
-                                        pin.set_high();
-                                    }
-
-                                    sleep(Duration::from_millis(2)).await;
-                                    keypad_rows[row].set_low();
-                                    sleep(Duration::from_millis(2)).await;
-
-                                    for col in 0..3 {
-                                        keypad_raw[row][col] = keypad_cols[col].is_low();
-                                    }
-
-                                    keypad_rows[row].set_high();
+                                keypad.scan_matrix().await;
+                                if let Some(key) = keypad.debounce() {
+                                    keypad_input[keypad_input_idx] = key;
+                                    keypad_input_idx += 1;
                                 }
 
-                                for row in 0..4 {
-                                    for col in 0..3 {
-                                        if keypad_raw[row][col] != keypad_candidate[row][col] {
-                                            keypad_candidate[row][col] = keypad_raw[row][col];
-                                            keypad_stable_samples[row][col] = 0;
-                                        } else {
-                                            keypad_stable_samples[row][col] =
-                                                keypad_stable_samples[row][col].saturating_add(1);
-                                        }
-
-                                        if keypad_stable_samples[row][col] >= 3
-                                            && keypad_stable[row][col] != keypad_candidate[row][col]
-                                        {
-                                            keypad_stable[row][col] = keypad_candidate[row][col];
-                                            if keypad_stable[row][col] {
-                                                /*
-                                                info!(
-                                                    "key down: {} (row={}, col={})",
-                                                    KEYPAD_KEYS[row][col], row, col,
-                                                );
-                                                */
-                                                keypad_input[keypad_input_idx as usize] =
-                                                    KEYPAD_KEYS[row][col];
-                                                keypad_input_idx += 1;
-                                            } else {
-                                                // info!("key released: {}", KEYPAD_KEYS[row][col]);
-                                            }
-                                        }
-                                    }
-                                }
                                 if keypad_input_idx == 5 {
                                     if keypad_input == TEST_PIN {
                                         info!("rfid: access granted.");

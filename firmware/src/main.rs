@@ -143,7 +143,7 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
 
     // keypad input state
     let mut keypad_input_idx: usize = 0;
-    let mut keypad_input = ['0'; 5];
+    let mut keypad_input = ['0'; 6];
 
     /*
     // crypto test...
@@ -243,10 +243,30 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
                                     keypad_input_idx += 1;
                                 }
 
-                                if keypad_input_idx == 5 {
-                                    if keypad_input == TEST_PIN {
-                                        info!("rfid: access granted.");
+                                // wait for full input
+                                if keypad_input_idx == 6 {
+                                    // match first char as command
+                                    match keypad_input[0] {
+                                        '#' => {
+                                            // do something
+                                            info!("rfid: #")
+                                        }
+                                        '*' => {
+                                            // do something else
+                                            info!("rfid: *")
+                                        }
+                                        _ => {
+                                            info!(
+                                                "rfid: no such command. resetting previous inputs."
+                                            );
+                                            keypad_input = ['0'; 6];
+                                            keypad_input_idx = 0;
+                                        }
+                                    }
 
+                                    // match trailing chars as pin
+                                    if keypad_input[1..] == TEST_PIN {
+                                        info!("rfid: access granted.");
                                         // closure to ensure crypto is stopped even if read/write errors
                                         let result: core::result::Result<(), Mfrc522Error> =
                                             (|| {
@@ -287,7 +307,7 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
                                         info!("rfid: access denied.");
                                     }
                                     keypad_input_idx = 0;
-                                    keypad_input = ['0'; 5];
+                                    keypad_input = ['0'; 6];
                                     break; // break keypad input loop
                                 }
 

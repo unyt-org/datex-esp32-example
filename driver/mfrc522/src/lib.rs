@@ -2,10 +2,12 @@
 use esp_hal::DriverMode;
 use esp_hal::gpio::Output;
 use esp_hal::spi::master::Spi;
+use log::info;
 
 use crate::values::MF_BLOCK_SIZE;
 
-// mfrc522 register addresses
+const DEFAULT_KEY: [u8; 6] = [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF];
+// self522 register addresses
 pub mod regs {
     pub const COMMAND: u8 = 0x01; // cmd execution
     pub const COM_IRQ: u8 = 0x04; // communication interrupt flags
@@ -149,6 +151,8 @@ pub enum Mfrc522Error {
     ResponseBufferTooSmall,
     WritecommandNotAcknowledged,
     WriteDataNotAcknowledged,
+    Ops,
+    WriteReadbackMismatch,
 }
 
 pub struct Mfrc522<'a, Dm: DriverMode> {
@@ -161,7 +165,7 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
         Self { spi, cs, rst }
     }
     /// read and write
-    /// mfrc522 spi addressing scheme
+    /// self522 spi addressing scheme
     /// bit 7:    read/write indicator
     /// bit 6..1: register address
     /// bit 0:    reservd, always zero
@@ -518,5 +522,89 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
             Err(Mfrc522Error::SoftwareCommunicationTimeoutTransceive) => Ok(()),
             result => result.map(|_| ()),
         }
+    }
+
+    pub fn handle_write(
+        &mut self,
+        uid: &[u8; 4],
+        lhs: [u8; 16],
+        rhs: [u8; 16],
+    ) -> Result<(), Mfrc522Error> {
+        // closure to ensure crypto is stopped and card is halted even if read/write errors
+        let result = (|| -> Result<(), Mfrc522Error> {
+            self.authenticate(1u8, &DEFAULT_KEY, &uid)?;
+            info!("rfid: authentication successful");
+
+            self.write_block(1u8, &lhs)?;
+            self.write_block(2u8, &rhs)?;
+
+            // readback to verify write op
+            let retrieved_lhs = self.read_block(1u8)?;
+            let retrieved_rhs = self.read_block(2u8)?;
+
+            if retrieved_lhs != lhs || retrieved_rhs != rhs {
+                Err(Mfrc522Error::WriteReadbackMismatch)
+            } else {
+                info!("rfid: readback verified");
+                Ok(())
+            }
+        })();
+
+        // halt card then stop crypto
+        self.halt_card()?;
+        self.stop_crypto();
+        result
+    }
+
+    pub fn handle_read(
+        &mut self,
+        uid: &[u8; 4],
+        lhs: [u8; 16],
+        rhs: [u8; 16],
+    ) -> Result<(), Mfrc522Error> {
+        // closure to ensure crypto is stopped and card is halted even if read/write errors
+        let result = (|| -> Result<(), Mfrc522Error> {
+            self.authenticate(1u8, &DEFAULT_KEY, &uid)?;
+            info!("rfid: authentication successful");
+
+            let retrieved_lhs = self.read_block(1u8)?;
+            let retrieved_rhs = self.read_block(2u8)?;
+
+            /*
+            // sector-tail debug
+            let block_3 =
+                self.read_block(FIRST_BLOCK + 2)?;
+            info!("rfid: block 3: {:?}", block_3);
+            */
+
+            if lhs == retrieved_lhs && rhs == retrieved_rhs {
+                info!("rfid: pin verified. further access granted.");
+
+                self.authenticate(4u8, &DEFAULT_KEY, &uid)?;
+                info!("rfid: authentication successful");
+                let blocks = [
+                    self.read_block(4u8)?,
+                    self.read_block(5u8)?,
+                    self.read_block(6u8)?,
+                ];
+
+                /*
+                // sector-tail debug
+                let block_7 =
+                    self.read_block(FOURTH_BLOCK + 3)?;
+                info!("rfid: block 7: {:?}", block_7);
+                */
+
+                info!("rfid: blocks 4..=6: {:?}", blocks);
+            } else {
+                info!("rfid: pin denied. further access declined.");
+            }
+            Ok(())
+        })();
+
+        // halt card then stop crypto
+        self.halt_card()?;
+        self.stop_crypto();
+        result
     }
 }

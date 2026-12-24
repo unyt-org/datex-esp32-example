@@ -398,8 +398,8 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
         self.write_reg(regs::COM_IRQ, values::IRQ_CLEAR_MASK);
         self.write_reg(regs::FIFO_LEVEL, values::FIFO_FLUSH);
 
-        // let's do not inherit previous crypto sessions...
-        self.stop_crypto();
+        // let's do inherit previous crypto sessions...
+        // self.stop_crypto();
 
         // build auth frame
         let mut frame = [0u8; values::MF_AUTH_FRAME_SIZE];

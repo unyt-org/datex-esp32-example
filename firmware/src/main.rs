@@ -29,9 +29,18 @@ use esp_hal::gpio::DriveMode;
 use esp_hal::gpio::{Input, InputConfig, Pull};
 
 const FIRST_BLOCK: u8 = 1;
+const FOURTH_BLOCK: u8 = 4;
 const DEFAULT_KEY: [u8; 6] = [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF];
 
 const KEYPAD_KEYS: [[u8; 3]; 4] = [[1, 2, 3], [4, 5, 6], [7, 8, 9], [10, 0, 11]];
+
+fn repeating_xor(data: [u8; 32], key: [u8; 5]) -> [u8; 32] {
+    let mut result = data;
+    for (i, byte) in data.iter().enumerate() {
+        result[i] = byte ^ key[i % key.len()];
+    }
+    result
+}
 
 pub struct Keypad<'d> {
     rows: [Output<'d>; 4],
@@ -344,17 +353,49 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
                                                     let retrieved_hash_right =
                                                         mfrc.read_block(FIRST_BLOCK + 1)?;
 
+                                                    /*
+                                                    // sector-tail debug
+                                                    let block_3 =
+                                                        mfrc.read_block(FIRST_BLOCK + 2)?;
+                                                    info!("rfid: block 3: {:?}", block_3);
+                                                    */
+
                                                     if input_pin_hashed_left == retrieved_hash_left
                                                         && input_pin_hashed_right
                                                             == retrieved_hash_right
                                                     {
                                                         info!(
                                                             "rfid: pin verified. further access granted."
-                                                        )
+                                                        );
+
+                                                        mfrc.authenticate(
+                                                            FOURTH_BLOCK,
+                                                            &DEFAULT_KEY,
+                                                            &uid,
+                                                        )?;
+                                                        info!("rfid: authentication successful");
+                                                        let block_4 =
+                                                            mfrc.read_block(FOURTH_BLOCK)?;
+                                                        let block_5 =
+                                                            mfrc.read_block(FOURTH_BLOCK + 1)?;
+                                                        let block_6 =
+                                                            mfrc.read_block(FOURTH_BLOCK + 2)?;
+
+                                                        /*
+                                                        // sector-tail debug
+                                                        let block_7 =
+                                                            mfrc.read_block(FOURTH_BLOCK + 3)?;
+                                                        info!("rfid: block 7: {:?}", block_7);
+                                                        */
+
+                                                        info!(
+                                                            "rfid: blocks 4..=6: {:?}, {:?}, {:?}",
+                                                            block_4, block_5, block_6
+                                                        );
                                                     } else {
                                                         info!(
                                                             "rfid: pin denied. further access declined."
-                                                        )
+                                                        );
                                                     }
                                                     Ok(())
                                                 })(

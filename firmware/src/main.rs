@@ -24,7 +24,6 @@ use mfrc522::{Mfrc522, Mfrc522Error, regs};
 use datex_facades::crypto::{Crypto, CryptoVault};
 use datex_impls_esp32::crypto::CryptoEsp32;
 
-use esp_hal::DriverMode;
 use esp_hal::aes::Aes;
 use esp_hal::gpio::DriveMode;
 use esp_hal::gpio::{Input, InputConfig, Pull};
@@ -109,25 +108,6 @@ impl<'d> Keypad<'d> {
     }
 }
 
-fn find_special_characters(input: &[u8; 6]) -> [u8; 6] {
-    // number = 0u8;
-    // star = 1u8;
-    // raute = 2u8;
-    let star = 10u8;
-    let raute = 11u8;
-    // initialise result assuming its just numbers
-    let mut result = [0u8; 6];
-    // correction of initial assumption
-    for (i, character) in input.iter().enumerate() {
-        match character {
-            10u8 => result[i] = 1,
-            11u8 => result[i] = 2,
-            _ => {}
-        }
-    }
-    result
-}
-
 #[datex_embedded::main("../config.dx")]
 async fn main(runtime: Runtime, ctx: Esp32Context) {
     info!("Endpoint: {:?}", runtime.endpoint());
@@ -135,7 +115,7 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
     // setup keypad
     let row_config = OutputConfig::default().with_drive_mode(DriveMode::OpenDrain);
 
-    let mut keypad_rows = [
+    let keypad_rows = [
         Output::new(ctx.peripherals.GPIO6, Level::High, row_config), // D3 -> R1
         Output::new(ctx.peripherals.GPIO7, Level::High, row_config), // D4 -> R2
         Output::new(ctx.peripherals.GPIO8, Level::High, row_config), // D5 -> R3
@@ -254,19 +234,17 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
 
                                 // wait for full input
                                 if keypad_input_idx == 6 {
-                                    // extract special characters, check first
-                                    let special_characters = find_special_characters(&keypad_input);
-
-                                    // ensure all characters except first are digits
-                                    if special_characters[1..] != [0u8; 5] {
+                                    // ensure all characters except first are digits and extract pin
+                                    if keypad_input[1..].iter().any(|&key| key > 9) {
                                         info!("rfid: invalid pin");
-                                        // break input loop instead of proper handling
+                                        // continue input loop instead of proper handling
                                         keypad_input = [0u8; 6];
                                         keypad_input_idx = 0;
-                                        break;
+                                        continue;
                                     }
                                     let input_pin: [u8; 5] = keypad_input[1..].try_into().unwrap();
 
+                                    // hash input pin and split
                                     let input_pin_hashed =
                                         <CryptoEsp32 as Crypto>::hash_sha256(&input_pin)
                                             .await
@@ -277,10 +255,10 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
                                     let input_pin_hashed_right: [u8; 16] =
                                         y_unsized.try_into().unwrap();
 
-                                    // '*' -> hash given input and write hash in first sector
-                                    match special_characters[0] {
+                                    match keypad_input[0] {
                                         // '*' -> write
-                                        1u8 => {
+                                        // '*' -> hash given input and write hash in first sector
+                                        10u8 => {
                                             info!("rfid: * write");
                                             // closure to ensure crypto is stopped and card is halted even if read/write errors
                                             let result: core::result::Result<(), Mfrc522Error> =
@@ -349,7 +327,7 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
                                         }
                                         // '#' -> read first sector -> check hash vs. given input
                                         // -> if match: success, todo: read second sector
-                                        2u8 => {
+                                        11u8 => {
                                             info!("rfid: # read");
                                             // closure to ensure crypto is stopped and card is halted even if read/write errors
                                             let result: core::result::Result<(), Mfrc522Error> =

@@ -29,13 +29,8 @@ use esp_hal::aes::Aes;
 use esp_hal::gpio::DriveMode;
 use esp_hal::gpio::{Input, InputConfig, Pull};
 
-const TEST_PIN: [char; 5] = ['5', '5', '5', '5', '5'];
-const TEST_BLOCK: u8 = 1;
+const FIRST_BLOCK: u8 = 1;
 const DEFAULT_KEY: [u8; 6] = [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF];
-
-const TEST_DATA: [u8; 16] = [
-    0x01, 0x03, 0x05, 0x07, 0x11, 0x13, 0x17, 0x19, 0x01, 0x03, 0x05, 0x07, 0x11, 0x13, 0x17, 0x19,
-];
 
 const KEYPAD_KEYS: [[char; 3]; 4] = [
     ['1', '2', '3'],
@@ -117,6 +112,25 @@ impl<'d> Keypad<'d> {
         }
         possibly_input_char
     }
+}
+
+fn find_special_characters(input: &[char; 6]) -> [u8; 6] {
+    // number = 0u8;
+    // star = 1u8;
+    // raute = 2u8;
+    let raute = '#';
+    let star = '*';
+    // initialise result assuming its just numbers
+    let mut result = [0u8; 6];
+    // correction of initial assumption
+    for (i, character) in input.iter().enumerate() {
+        match character {
+            '*' => result[i] = 1,
+            '#' => result[i] = 2,
+            _ => {}
+        }
+    }
+    result
 }
 
 #[datex_embedded::main("../config.dx")]
@@ -245,113 +259,117 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
 
                                 // wait for full input
                                 if keypad_input_idx == 6 {
-                                    if keypad_input[1..] == TEST_PIN {
-                                        // match first char as command
-                                        info!("rfid: access granted.");
-                                        match keypad_input[0] {
-                                            '#' => {
-                                                info!("rfid: # read");
-                                                // closure to ensure crypto is stopped even if read/write errors
-                                                let result: core::result::Result<(), Mfrc522Error> =
-                                                    (|| {
-                                                        mfrc.authenticate(
-                                                            TEST_BLOCK,
-                                                            &DEFAULT_KEY,
-                                                            &uid,
-                                                        )?;
-                                                        info!("rfid: authentication successful");
+                                    // extract special characters, check first
+                                    let special_characters = find_special_characters(&keypad_input);
 
-                                                        let original_a =
-                                                            mfrc.read_block(TEST_BLOCK)?;
-                                                        info!(
-                                                            "rfid: read block 1: {:02X?}",
-                                                            original_a
-                                                        );
-                                                        let original_b =
-                                                            mfrc.read_block(TEST_BLOCK + 1)?;
-                                                        info!(
-                                                            "rfid: read block 2: {:02X?}",
-                                                            original_b
-                                                        );
-                                                        Ok(())
-                                                    })(
-                                                    );
+                                    match special_characters[0] {
+                                        // '*' -> write
+                                        1u8 => {
+                                            // do something else
+                                            info!("rfid: * write");
+                                            let result: core::result::Result<(), Mfrc522Error> =
+                                                (|| {
+                                                    mfrc.authenticate(
+                                                        FIRST_BLOCK,
+                                                        &DEFAULT_KEY,
+                                                        &uid,
+                                                    )?;
+                                                    info!("rfid: authentication successful");
 
-                                                mfrc.stop_crypto();
-                                                if let Err(err) = result {
-                                                    info!("rfid: opration failed: {:?}", err);
-                                                }
-                                                // break
-                                            }
-                                            '*' => {
-                                                // do something else
-                                                info!("rfid: * write");
-                                                let result: core::result::Result<(), Mfrc522Error> =
-                                                    (|| {
-                                                        mfrc.authenticate(
-                                                            TEST_BLOCK,
-                                                            &DEFAULT_KEY,
-                                                            &uid,
-                                                        )?;
-                                                        info!("rfid: authentication successful");
-
-                                                        // generate and write random data
-                                                        let x: [u8; 16] =
-                                                            <CryptoEsp32 as Crypto>::random_bytes(
-                                                                16,
-                                                            )
+                                                    // generate and write random data
+                                                    let x: [u8; 16] =
+                                                        <CryptoEsp32 as Crypto>::random_bytes(16)
                                                             .try_into()
                                                             .unwrap();
-                                                        let y: [u8; 16] =
-                                                            <CryptoEsp32 as Crypto>::random_bytes(
-                                                                16,
-                                                            )
+                                                    let y: [u8; 16] =
+                                                        <CryptoEsp32 as Crypto>::random_bytes(16)
                                                             .try_into()
                                                             .unwrap();
-                                                        mfrc.write_block(TEST_BLOCK, &x);
-                                                        mfrc.write_block(TEST_BLOCK + 1, &y);
-                                                        info!("rfid: write successful");
+                                                    mfrc.write_block(FIRST_BLOCK, &x)?;
+                                                    mfrc.write_block(FIRST_BLOCK + 1, &y)?;
+                                                    info!("rfid: write successful");
 
-                                                        // readback to verify write op
-                                                        let actual_a =
-                                                            mfrc.read_block(TEST_BLOCK)?;
-                                                        let actual_b =
-                                                            mfrc.read_block(TEST_BLOCK + 1)?;
+                                                    // readback to verify write op
+                                                    let actual_a = mfrc.read_block(FIRST_BLOCK)?;
+                                                    let actual_b =
+                                                        mfrc.read_block(FIRST_BLOCK + 1)?;
 
-                                                        if actual_a == x && actual_b == y {
-                                                            info!(
-                                                                "rfid: write verifed - readback match"
-                                                            );
-                                                        } else {
-                                                            info!(
-                                                                "rfid: write failed - readback mismatch"
-                                                            );
-                                                        }
-                                                        Ok(())
-                                                    })(
-                                                    );
-
-                                                mfrc.stop_crypto();
-                                                if let Err(err) = result {
-                                                    info!("rfid: opration failed: {:?}", err);
-                                                }
-                                                // break;
-                                            }
-                                            _ => {
-                                                info!(
-                                                    "rfid: no such command. resetting previous inputs."
+                                                    if actual_a == x && actual_b == y {
+                                                        info!(
+                                                            "rfid: write verifed - readback match"
+                                                        );
+                                                    } else {
+                                                        info!(
+                                                            "rfid: write failed - readback mismatch"
+                                                        );
+                                                    }
+                                                    Ok(())
+                                                })(
                                                 );
-                                                // cleanup inputs
-                                                keypad_input = ['0'; 6];
-                                                keypad_input_idx = 0;
-                                                // no break;
-                                            }
-                                        }
-                                    } else {
-                                        info!("rfid: access denied.");
-                                        // no break;
-                                    }
 
+                                            // halt card then stop crypto
+                                            if let Err(err) = mfrc.halt_card() {
+                                                info!("rfid: opration error: {:?}", err);
+                                            }
+                                            mfrc.stop_crypto();
+                                            if let Err(err) = result {
+                                                info!("rfid: opration failed: {:?}", err);
+                                            }
+                                            // break;
+                                        }
+                                        // '#' -> read
+                                        2u8 => {
+                                            info!("rfid: # read");
+                                            // closure to ensure crypto is stopped even if read/write errors
+                                            let result: core::result::Result<(), Mfrc522Error> =
+                                                (|| {
+                                                    mfrc.authenticate(
+                                                        FIRST_BLOCK,
+                                                        &DEFAULT_KEY,
+                                                        &uid,
+                                                    )?;
+                                                    info!("rfid: authentication successful");
+
+                                                    let original_a =
+                                                        mfrc.read_block(FIRST_BLOCK)?;
+                                                    info!(
+                                                        "rfid: read block 1: {:02X?}",
+                                                        original_a
+                                                    );
+                                                    let original_b =
+                                                        mfrc.read_block(FIRST_BLOCK + 1)?;
+                                                    info!(
+                                                        "rfid: read block 2: {:02X?}",
+                                                        original_b
+                                                    );
+                                                    Ok(())
+                                                })(
+                                                );
+
+                                            // halt card then stop crypto
+                                            if let Err(err) = mfrc.halt_card() {
+                                                info!("rfid: opration error: {:?}", err);
+                                            }
+                                            mfrc.stop_crypto();
+                                            if let Err(err) = result {
+                                                info!("rfid: opration failed: {:?}", err);
+                                            }
+                                            // break
+                                        }
+                                        // no such command: chatch all -> reset input
+                                        _ => {
+                                            info!("rfid: no such command.");
+                                            // halt card
+                                            if let Err(err) = mfrc.halt_card() {
+                                                info!("rfid: opration error: {:?}", err);
+                                            }
+                                            // cleanup inputs
+                                            // keypad_input = ['0'; 6];
+                                            // keypad_input_idx = 0;
+                                            // no break;
+                                        }
+                                    }
+                                    // break input loop, even if no such command
                                     keypad_input = ['0'; 6];
                                     keypad_input_idx = 0;
                                     break; // break keypad input loop

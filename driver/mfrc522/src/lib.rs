@@ -44,7 +44,9 @@ pub mod cmds {
     // REQA: "request a": ISO/IEC 14443 Type A ...?
     // REQA is a 7-bit command, when transceiving set tx_last_bits to 7
     pub const PICC_REQA: u8 = 0x26; // request idle cards
+    pub const PICC_WUPA: u8 = 0x52; // request cards in halt and idle states
     pub const PICC_ANTICOLL_CL1: u8 = 0x93; // cascade level 1 anticollision
+    pub const PICC_HALT: u8 = 0x50;
 
     // MF: MIFARE Classic 1k
     pub const PICC_MF_READ: u8 = 0x30;
@@ -289,7 +291,7 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
     pub fn read_uid(&mut self) -> Result<[u8; 4], Mfrc522Error> {
         // wake up cards in the field
         let mut atqa = [0u8; values::ATQA_SIZE];
-        let count = self.transceive(&[cmds::PICC_REQA], 7, &mut atqa)?;
+        let count = self.transceive(&[cmds::PICC_WUPA], 7, &mut atqa)?;
         if count != values::ATQA_SIZE {
             return Err(Mfrc522Error::InvalidResponseLength);
         }
@@ -500,5 +502,21 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
 
     pub fn stop_crypto(&mut self) {
         self.clear_bits(regs::STATUS2, bits::CRYPTO1_ON);
+    }
+
+    //
+    pub fn halt_card(&mut self) -> Result<(), Mfrc522Error> {
+        let mut frame = [cmds::PICC_HALT, 0x00, 0x00, 0x00];
+        let crc = self.calculate_crc(&frame[..2])?;
+        frame[2] = crc[0];
+        frame[3] = crc[1];
+        let mut response = [0u8; 2];
+
+        // responding card to halt cmd is considered error
+        // card should not respond
+        match self.transceive(&frame, 0, &mut response) {
+            Err(Mfrc522Error::SoftwareCommunicationTimeoutTransceive) => Ok(()),
+            result => result.map(|_| ()),
+        }
     }
 }

@@ -32,12 +32,7 @@ use esp_hal::gpio::{Input, InputConfig, Pull};
 const FIRST_BLOCK: u8 = 1;
 const DEFAULT_KEY: [u8; 6] = [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF];
 
-const KEYPAD_KEYS: [[char; 3]; 4] = [
-    ['1', '2', '3'],
-    ['4', '5', '6'],
-    ['7', '8', '9'],
-    ['*', '0', '#'],
-];
+const KEYPAD_KEYS: [[u8; 3]; 4] = [[1, 2, 3], [4, 5, 6], [7, 8, 9], [10, 0, 11]];
 
 pub struct Keypad<'d> {
     rows: [Output<'d>; 4],
@@ -79,7 +74,7 @@ impl<'d> Keypad<'d> {
         }
     }
 
-    fn debounce(&mut self) -> Option<char> {
+    fn debounce(&mut self) -> Option<u8> {
         let mut possibly_input_char = None;
         for row in 0..4 {
             for col in 0..3 {
@@ -114,19 +109,19 @@ impl<'d> Keypad<'d> {
     }
 }
 
-fn find_special_characters(input: &[char; 6]) -> [u8; 6] {
+fn find_special_characters(input: &[u8; 6]) -> [u8; 6] {
     // number = 0u8;
     // star = 1u8;
     // raute = 2u8;
-    let raute = '#';
-    let star = '*';
+    let star = 10u8;
+    let raute = 11u8;
     // initialise result assuming its just numbers
     let mut result = [0u8; 6];
     // correction of initial assumption
     for (i, character) in input.iter().enumerate() {
         match character {
-            '*' => result[i] = 1,
-            '#' => result[i] = 2,
+            10u8 => result[i] = 1,
+            11u8 => result[i] = 2,
             _ => {}
         }
     }
@@ -157,7 +152,7 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
 
     // keypad input state
     let mut keypad_input_idx: usize = 0;
-    let mut keypad_input = ['0'; 6];
+    let mut keypad_input = [0u8; 6];
 
     /*
     // crypto test...
@@ -262,11 +257,32 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
                                     // extract special characters, check first
                                     let special_characters = find_special_characters(&keypad_input);
 
+                                    // ensure all characters except first are digits
+                                    if special_characters[1..] != [0u8; 5] {
+                                        info!("rfid: invalid pin");
+                                        // break input loop instead of proper handling
+                                        keypad_input = [0u8; 6];
+                                        keypad_input_idx = 0;
+                                        break;
+                                    }
+                                    let input_pin: [u8; 5] = keypad_input[1..].try_into().unwrap();
+
+                                    let input_pin_hashed =
+                                        <CryptoEsp32 as Crypto>::hash_sha256(&input_pin)
+                                            .await
+                                            .unwrap();
+                                    let (x_unsized, y_unsized) = input_pin_hashed.split_at(16);
+                                    let input_pin_hashed_left: [u8; 16] =
+                                        x_unsized.try_into().unwrap();
+                                    let input_pin_hashed_right: [u8; 16] =
+                                        y_unsized.try_into().unwrap();
+
+                                    // '*' -> hash given input and write hash in first sector
                                     match special_characters[0] {
                                         // '*' -> write
                                         1u8 => {
-                                            // do something else
                                             info!("rfid: * write");
+                                            // closure to ensure crypto is stopped and card is halted even if read/write errors
                                             let result: core::result::Result<(), Mfrc522Error> =
                                                 (|| {
                                                     mfrc.authenticate(
@@ -276,6 +292,7 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
                                                     )?;
                                                     info!("rfid: authentication successful");
 
+                                                    /*
                                                     // generate and write random data
                                                     let x: [u8; 16] =
                                                         <CryptoEsp32 as Crypto>::random_bytes(16)
@@ -285,16 +302,29 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
                                                         <CryptoEsp32 as Crypto>::random_bytes(16)
                                                             .try_into()
                                                             .unwrap();
+
                                                     mfrc.write_block(FIRST_BLOCK, &x)?;
                                                     mfrc.write_block(FIRST_BLOCK + 1, &y)?;
+                                                    */
+                                                    mfrc.write_block(
+                                                        FIRST_BLOCK,
+                                                        &input_pin_hashed_left,
+                                                    )?;
+                                                    mfrc.write_block(
+                                                        FIRST_BLOCK + 1,
+                                                        &input_pin_hashed_right,
+                                                    )?;
                                                     info!("rfid: write successful");
 
                                                     // readback to verify write op
-                                                    let actual_a = mfrc.read_block(FIRST_BLOCK)?;
-                                                    let actual_b =
+                                                    let actual_left =
+                                                        mfrc.read_block(FIRST_BLOCK)?;
+                                                    let actual_right =
                                                         mfrc.read_block(FIRST_BLOCK + 1)?;
 
-                                                    if actual_a == x && actual_b == y {
+                                                    if actual_left == input_pin_hashed_left
+                                                        && actual_right == input_pin_hashed_right
+                                                    {
                                                         info!(
                                                             "rfid: write verifed - readback match"
                                                         );
@@ -317,10 +347,11 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
                                             }
                                             // break;
                                         }
-                                        // '#' -> read
+                                        // '#' -> read first sector -> check hash vs. given input
+                                        // -> if match: success, todo: read second sector
                                         2u8 => {
                                             info!("rfid: # read");
-                                            // closure to ensure crypto is stopped even if read/write errors
+                                            // closure to ensure crypto is stopped and card is halted even if read/write errors
                                             let result: core::result::Result<(), Mfrc522Error> =
                                                 (|| {
                                                     mfrc.authenticate(
@@ -330,18 +361,23 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
                                                     )?;
                                                     info!("rfid: authentication successful");
 
-                                                    let original_a =
+                                                    let retrieved_hash_left =
                                                         mfrc.read_block(FIRST_BLOCK)?;
-                                                    info!(
-                                                        "rfid: read block 1: {:02X?}",
-                                                        original_a
-                                                    );
-                                                    let original_b =
+                                                    let retrieved_hash_right =
                                                         mfrc.read_block(FIRST_BLOCK + 1)?;
-                                                    info!(
-                                                        "rfid: read block 2: {:02X?}",
-                                                        original_b
-                                                    );
+
+                                                    if input_pin_hashed_left == retrieved_hash_left
+                                                        && input_pin_hashed_right
+                                                            == retrieved_hash_right
+                                                    {
+                                                        info!(
+                                                            "rfid: pin verified. further access granted."
+                                                        )
+                                                    } else {
+                                                        info!(
+                                                            "rfid: pin denied. further access declined."
+                                                        )
+                                                    }
                                                     Ok(())
                                                 })(
                                                 );
@@ -364,13 +400,13 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
                                                 info!("rfid: opration error: {:?}", err);
                                             }
                                             // cleanup inputs
-                                            // keypad_input = ['0'; 6];
+                                            // keypad_input = [0u8; 6];
                                             // keypad_input_idx = 0;
                                             // no break;
                                         }
                                     }
                                     // break input loop, even if no such command
-                                    keypad_input = ['0'; 6];
+                                    keypad_input = [0u8; 6];
                                     keypad_input_idx = 0;
                                     break; // break keypad input loop
                                 }

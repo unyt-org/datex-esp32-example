@@ -21,9 +21,9 @@ use log::info;
 use ds18b20::{Onewire, RomAddress};
 use ina219::{CALIBRATION_VAL, Ina219};
 use keypad::{KeyEvent, Keypad};
-use mfrc522::{Mfrc522, Mfrc522Error, regs};
+use mfrc522::{Mfrc522, regs};
 
-use datex_facades::crypto::{Crypto, CryptoVault};
+use datex_facades::crypto::Crypto;
 use datex_impls_esp32::crypto::CryptoEsp32;
 
 use esp_hal::aes::Aes;
@@ -171,10 +171,10 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
                                 let now = Duration::from_millis(now_ms());
 
                                 keypad.update_after_scan(now, |key_event| match key_event {
-                                    KeyEvent::Down(key) => {
+                                    KeyEvent::Down(_key) => {
                                         // info!("keypad: key down: {}", key);
                                     }
-                                    KeyEvent::Release { key, duration } => {
+                                    KeyEvent::Release { key, duration: _ } => {
                                         // info!("keypad: rel: {}, time held: {:?}", key, duration);
                                         keypad_input[keypad_input_idx] = key;
                                         keypad_input_idx += 1;
@@ -273,14 +273,14 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
                                                     }
                                                     let x_pri_key =
                                                         [sectors[0][0], sectors[0][1]].concat();
-                                                    let pri_key: [u8; 32] = CryptoEsp32::aes_ctr(
+                                                    let _pri_key: [u8; 32] = CryptoEsp32::aes_ctr(
                                                         &mut aes, &data_key, &[0u8; 16], &x_pri_key,
                                                     )
                                                     .await
                                                     .unwrap()
                                                     .try_into()
                                                     .unwrap();
-                                                    let pub_key: [u8; 32] =
+                                                    let _pub_key: [u8; 32] =
                                                         [sectors[1][0], sectors[1][1]]
                                                             .concat()
                                                             .try_into()

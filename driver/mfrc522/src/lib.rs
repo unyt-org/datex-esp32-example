@@ -2,7 +2,6 @@
 use esp_hal::DriverMode;
 use esp_hal::gpio::Output;
 use esp_hal::spi::master::Spi;
-use log::info;
 
 use crate::values::MF_BLOCK_SIZE;
 
@@ -534,7 +533,7 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
     ) -> Result<(), Mfrc522Error> {
         // closure to ensure crypto is stopped and card is halted even if read/write errors
         let result = (|| -> Result<(), Mfrc522Error> {
-            self.authenticate(1u8, &DEFAULT_KEY, &uid)?;
+            self.authenticate(1u8, &DEFAULT_KEY, uid)?;
 
             self.write_block(1u8, &lhs)?;
             self.write_block(2u8, &rhs)?;
@@ -546,7 +545,7 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
                 return Err(Mfrc522Error::WriteReadbackMismatch);
             }
 
-            self.authenticate(4u8, &DEFAULT_KEY, &uid)?;
+            self.authenticate(4u8, &DEFAULT_KEY, uid)?;
             self.write_block(4u8, &blocks[0])?;
             self.write_block(5u8, &blocks[1])?;
             // self.write_block(6u8, ...)?;
@@ -557,7 +556,7 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
             }
             //let retrieved_block_6 = self.read_block(6u8)?;
 
-            self.authenticate(8u8, &DEFAULT_KEY, &uid)?;
+            self.authenticate(8u8, &DEFAULT_KEY, uid)?;
             self.write_block(8u8, &blocks[2])?;
             self.write_block(9u8, &blocks[3])?;
             // self.write_block(10u8, ...)?;
@@ -589,7 +588,7 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
     ) -> Result<[[[u8; 16]; 3]; 2], Mfrc522Error> {
         // closure to ensure crypto is stopped and card is halted even if read/write errors
         let result = (|| -> Result<[[[u8; 16]; 3]; 2], Mfrc522Error> {
-            self.authenticate(1u8, &DEFAULT_KEY, &uid)?;
+            self.authenticate(1u8, &DEFAULT_KEY, uid)?;
 
             let retrieved_lhs = self.read_block(1u8)?;
             let retrieved_rhs = self.read_block(2u8)?;
@@ -602,7 +601,7 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
             */
 
             if lhs == retrieved_lhs && rhs == retrieved_rhs {
-                self.authenticate(4u8, &DEFAULT_KEY, &uid)?;
+                self.authenticate(4u8, &DEFAULT_KEY, uid)?;
                 let second_sector = [
                     self.read_block(4u8)?,
                     self.read_block(5u8)?,
@@ -616,7 +615,7 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
                 info!("rfid: block 7: {:?}", block_7);
                 */
 
-                self.authenticate(8u8, &DEFAULT_KEY, &uid)?;
+                self.authenticate(8u8, &DEFAULT_KEY, uid)?;
                 let third_sector = [
                     self.read_block(8u8)?,
                     self.read_block(9u8)?,
@@ -624,7 +623,7 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
                 ];
                 Ok([second_sector, third_sector])
             } else {
-                return Err(Mfrc522Error::PinDeniedAccessDeclined);
+                Err(Mfrc522Error::PinDeniedAccessDeclined)
             }
         })();
 

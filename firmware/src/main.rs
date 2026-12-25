@@ -46,8 +46,9 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
     info!("Endpoint: {:?}", runtime.endpoint());
 
     let mut aes = Aes::new(ctx.peripherals.AES);
-    #[cfg(feature = "debug")]
+    // #[cfg(feature = "debug")]
     {
+        info!("crypto tests: running");
         // checking hardware accelerated aes-gcm on test vectors from:
         // https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Algorithm-Validation-Program/documents/mac/gcmtestvectors.zip?
         {
@@ -56,11 +57,10 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
             let nonce = hex!("516c33929df5a3284ff463d7");
             let tag = hex!("bdc1ac884d332457a1d2664f168c76f0");
 
-            let out = CryptoEsp32::aes_gcm_enc(&mut aes, &key, &nonce, &[], &[])
+            let enc = CryptoEsp32::aes_gcm_enc(&mut aes, &key, &nonce, &[], &[])
                 .await
                 .unwrap();
-            assert_eq!(tag, out.1);
-            info!("first assertion on checks out")
+            assert_eq!(tag, enc.1);
         }
         {
             /*
@@ -77,12 +77,16 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
             let ct = hex!("cc66bee423e3fcd4c0865715e9586696");
             let tag = hex!("0fb291bd3dba94a1dfd8b286cfb97ac5");
 
-            let out = CryptoEsp32::aes_gcm_enc(&mut aes, &key, &nonce, &aad, &pt)
+            let enc = CryptoEsp32::aes_gcm_enc(&mut aes, &key, &nonce, &aad, &pt)
                 .await
                 .unwrap();
-            assert_eq!(ct.to_vec(), out.0);
-            assert_eq!(tag, out.1);
-            info!("second assertion on checks out")
+            assert_eq!(ct.to_vec(), enc.0);
+            assert_eq!(tag, enc.1);
+
+            let dec = CryptoEsp32::aes_gcm_dec(&mut aes, &key, &nonce, &aad, &enc.0, &enc.1)
+                .await
+                .unwrap();
+            assert_eq!(dec.as_slice(), pt);
         }
         // checking software vs hardware aes-ctr
         {
@@ -112,8 +116,8 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
             assert_eq!(&deciphered_a, &plaintext);
             assert_eq!(&deciphered_b, &plaintext);
             assert_ne!(&ciphertext_a, &plaintext);
-            info!("Roundtripped matches plaintext and ciphertext does not");
         }
+        info!("crypto tests: success");
     }
 
     // status led

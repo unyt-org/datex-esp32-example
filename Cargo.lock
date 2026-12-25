@@ -633,8 +633,8 @@ dependencies = [
  "binrw",
  "cfg-if",
  "chrono",
- "datex-facades",
- "datex-impls-esp32",
+ "datex-facades 0.0.1",
+ "datex-impls-esp32 0.0.1",
  "datex-impls-native",
  "datex-macros-internal",
  "dotenvy",
@@ -687,7 +687,7 @@ version = "0.0.2"
 dependencies = [
  "datex-core",
  "datex-embedded-macros",
- "datex-impls-esp32",
+ "datex-impls-esp32 0.0.1",
  "edge-http",
  "edge-nal-embassy",
  "edge-net",
@@ -734,13 +734,14 @@ name = "datex-esp32-example"
 version = "0.0.2"
 dependencies = [
  "datex-embedded",
- "datex-facades",
- "datex-impls-esp32",
+ "datex-facades 0.0.1 (registry+https://github.com/rust-lang/crates.io-index)",
+ "datex-impls-esp32 0.0.1 (registry+https://github.com/rust-lang/crates.io-index)",
  "ds18b20",
  "embassy-executor 0.10.0",
  "esp-hal",
  "esp-println",
  "esp-rtos",
+ "hex-literal",
  "ina219",
  "keypad",
  "log",
@@ -755,6 +756,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "datex-facades"
+version = "0.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "527553147ad4263d1729b00a9fa601145939df17df9d878c6da3ad62c006f253"
+dependencies = [
+ "bs58",
+]
+
+[[package]]
 name = "datex-impls-esp32"
 version = "0.0.1"
 dependencies = [
@@ -762,7 +772,7 @@ dependencies = [
  "aes-kw",
  "critical-section",
  "ctr",
- "datex-facades",
+ "datex-facades 0.0.1",
  "ed25519-dalek",
  "embassy-futures",
  "embassy-sync 0.8.0",
@@ -781,10 +791,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "datex-impls-esp32"
+version = "0.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4ff7deee817d7deea4df8b41090b470049dc6da3da2bf953225d29c370b6f19c"
+dependencies = [
+ "aes",
+ "aes-kw",
+ "critical-section",
+ "ctr",
+ "datex-facades 0.0.1 (registry+https://github.com/rust-lang/crates.io-index)",
+ "ed25519-dalek",
+ "embassy-futures",
+ "embassy-sync 0.8.0",
+ "esp-hal",
+ "esp-nvs",
+ "esp-storage",
+ "hkdf",
+ "log",
+ "sha2",
+ "spin",
+ "static_cell",
+ "x25519-dalek",
+]
+
+[[package]]
 name = "datex-impls-native"
 version = "0.0.1"
 dependencies = [
- "datex-facades",
+ "datex-facades 0.0.1",
  "openssl",
  "rand 0.10.2",
  "uuid",
@@ -2410,6 +2445,12 @@ name = "hex"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
+
+[[package]]
+name = "hex-literal"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e712f64ec3850b98572bffac52e2c6f282b29fe6c5fa6d42334b30be438d95c1"
 
 [[package]]
 name = "hkdf"

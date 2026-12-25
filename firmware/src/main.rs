@@ -30,6 +30,9 @@ use esp_hal::aes::Aes;
 use esp_hal::gpio::DriveMode;
 use esp_hal::gpio::{Input, InputConfig, Pull};
 
+#[cfg(feature = "debug")]
+use hex_literal::hex;
+
 fn repeating_xor(data: &[u8; 32], key: &[u8; 5]) -> [u8; 32] {
     let mut result = [0u8; 32];
     for (i, byte) in data.iter().enumerate() {
@@ -41,6 +44,80 @@ fn repeating_xor(data: &[u8; 32], key: &[u8; 5]) -> [u8; 32] {
 #[datex_embedded::main("../config.dx")]
 async fn main(runtime: Runtime, ctx: Esp32Context) {
     info!("Endpoint: {:?}", runtime.endpoint());
+
+    let mut aes = Aes::new(ctx.peripherals.AES);
+    #[cfg(feature = "debug")]
+    {
+        // checking hardware accelerated aes-gcm on test vectors from:
+        // https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Algorithm-Validation-Program/documents/mac/gcmtestvectors.zip?
+        {
+            // very first one from list...
+            let key = hex!("b52c505a37d78eda5dd34f20c22540ea1b58963cf8e5bf8ffa85f9f2492505b4");
+            let nonce = hex!("516c33929df5a3284ff463d7");
+            let tag = hex!("bdc1ac884d332457a1d2664f168c76f0");
+
+            let out = CryptoEsp32::aes_gcm_enc(&mut aes, &key, &nonce, &[], &[])
+                .await
+                .unwrap();
+            assert_eq!(tag, out.1);
+            info!("first assertion on checks out")
+        }
+        {
+            /*
+            [Keylen = 256]
+            [IVlen = 96]
+            [PTlen = 128]
+            [AADlen = 160]
+            [Taglen = 128]
+            */
+            let key = hex!("83688deb4af8007f9b713b47cfa6c73e35ea7a3aa4ecdb414dded03bf7a0fd3a");
+            let nonce = hex!("0b459724904e010a46901cf3");
+            let pt = hex!("33d893a2114ce06fc15d55e454cf90c3");
+            let aad = hex!("794a14ccd178c8ebfd1379dc704c5e208f9d8424");
+            let ct = hex!("cc66bee423e3fcd4c0865715e9586696");
+            let tag = hex!("0fb291bd3dba94a1dfd8b286cfb97ac5");
+
+            let out = CryptoEsp32::aes_gcm_enc(&mut aes, &key, &nonce, &aad, &pt)
+                .await
+                .unwrap();
+            assert_eq!(ct.to_vec(), out.0);
+            assert_eq!(tag, out.1);
+            info!("second assertion on checks out")
+        }
+        // checking software vs hardware aes-ctr
+        {
+            let mut key = [0u8; 32];
+            for (i, val) in key.iter_mut().enumerate() {
+                if i % 2 == 0 {
+                    *val = 1;
+                }
+            }
+            let iv = [0u8; 16];
+            let plaintext = &[19u8, 17u8, 13u8, 11u8, 7u8, 5u8, 3u8, 2u8, 254u8];
+
+            let ciphertext_a = CryptoEsp32::aes_ctr(&mut aes, &key, &iv, plaintext)
+                .await
+                .unwrap();
+            let deciphered_a = CryptoEsp32::aes_ctr(&mut aes, &key, &iv, &ciphertext_a)
+                .await
+                .unwrap();
+
+            let ciphertext_b = <CryptoEsp32 as Crypto>::aes_ctr_encrypt(&key, &iv, plaintext)
+                .await
+                .unwrap();
+            let deciphered_b = <CryptoEsp32 as Crypto>::aes_ctr_encrypt(&key, &iv, &ciphertext_b)
+                .await
+                .unwrap();
+            assert_eq!(&ciphertext_a, &ciphertext_b);
+            assert_eq!(&deciphered_a, &plaintext);
+            assert_eq!(&deciphered_b, &plaintext);
+            assert_ne!(&ciphertext_a, &plaintext);
+            info!("Roundtripped matches plaintext and ciphertext does not");
+        }
+    }
+
+    // status led
+    let mut led = Output::new(ctx.peripherals.GPIO5, Level::Low, OutputConfig::default()); // D2
 
     // setup keypad
     let row_config = OutputConfig::default().with_drive_mode(DriveMode::OpenDrain);
@@ -64,37 +141,6 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
     let mut keypad_input_idx: usize = 0;
     let mut keypad_input = [0u8; 6];
 
-    let mut aes = Aes::new(ctx.peripherals.AES);
-    /*
-    // crypto test...
-    let mut key = [0u8; 32];
-    for (i, val) in key.iter_mut().enumerate() {
-        if i % 2 == 0 {
-            *val = 1;
-        }
-    }
-    let iv = [0u8; 16];
-    let plaintext = &[19u8, 17u8, 13u8, 11u8, 7u8, 5u8, 3u8, 2u8, 254u8];
-    let ciphertext_a = CryptoEsp32::aes_ctr(&mut aes, &key, &iv, plaintext)
-        .await
-        .unwrap();
-    let deciphered_a = CryptoEsp32::aes_ctr(&mut aes, &key, &iv, &ciphertext_a)
-        .await
-        .unwrap();
-
-    let ciphertext_b = <CryptoEsp32 as Crypto>::aes_ctr_encrypt(&key, &iv, plaintext)
-        .await
-        .unwrap();
-    let deciphered_b = <CryptoEsp32 as Crypto>::aes_ctr_encrypt(&key, &iv, &ciphertext_b)
-        .await
-        .unwrap();
-    assert_eq!(&ciphertext_a, &ciphertext_b);
-    assert_eq!(&deciphered_a, &plaintext);
-    assert_eq!(&deciphered_b, &plaintext);
-    assert_ne!(&ciphertext_a, &plaintext);
-    info!("Roundtripped matches plaintext but ciphertext does not");
-    */
-
     // set up I2C for the INA219.
     let i2c = I2c::new(ctx.peripherals.I2C0, I2cConfig::default())
         .unwrap()
@@ -103,11 +149,12 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
     let mut ina = Ina219::new(i2c);
 
     match ina.read_config() {
-        Ok(config) => info!("INA219 config: {:#06x}", config), // expects 0x399f
+        Ok(config) => {
+            info!("INA219 config: {:#06x}", config); // expects 0x399f
+            ina.calibrate(CALIBRATION_VAL);
+        }
         Err(err) => info!("INA219 communication failed: {:?}", err),
     }
-
-    ina.calibrate(CALIBRATION_VAL);
 
     // ldr module
     let mut adc1_config = AdcConfig::new();
@@ -115,9 +162,6 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
     let mut ldr_pin = adc1_config.enable_pin(ctx.peripherals.GPIO1, Attenuation::_11dB); // A0
     let mut adc1 = Adc::new(ctx.peripherals.ADC1, adc1_config);
     let mut light_raw: u16 = 0;
-
-    // status led
-    let mut led = Output::new(ctx.peripherals.GPIO5, Level::Low, OutputConfig::default()); // D2
 
     // temperature sensors
     let mut onewire = Onewire::new(ctx.peripherals.GPIO4); // A3

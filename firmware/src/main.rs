@@ -30,8 +30,8 @@ use esp_hal::gpio::{Input, InputConfig, Pull};
 
 const KEYPAD_KEYS: [[u8; 3]; 4] = [[1, 2, 3], [4, 5, 6], [7, 8, 9], [10, 0, 11]];
 
-fn repeating_xor(data: [u8; 32], key: [u8; 5]) -> [u8; 32] {
-    let mut result = data;
+fn repeating_xor(data: &[u8; 32], key: &[u8; 5]) -> [u8; 32] {
+    let mut result = [0u8; 32];
     for (i, byte) in data.iter().enumerate() {
         result[i] = byte ^ key[i % key.len()];
     }
@@ -263,15 +263,54 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
                                     let input_pin_hash_rhs: [u8; 16] =
                                         rhs_unsized.try_into().unwrap();
 
+                                    let ikm = repeating_xor(&input_pin_hashed, &input_pin);
+                                    let data_key =
+                                        <CryptoEsp32 as Crypto>::hash_sha256(&ikm).await.unwrap();
+
                                     match lead_char {
                                         // '*' -> write
                                         // '*' -> hash given input and write hash in first sector
                                         10u8 => {
                                             info!("rfid: * write");
+
+                                            // gen sig keys -> split into blocks
+                                            let (pub_key, pri_key) =
+                                                <CryptoEsp32 as Crypto>::gen_ed25519()
+                                                    .await
+                                                    .unwrap();
+
+                                            let x_pri_key: [u8; 32] =
+                                                <CryptoEsp32 as Crypto>::aes_ctr_encrypt(
+                                                    &data_key, &[0u8; 16], &pri_key,
+                                                )
+                                                .await
+                                                .unwrap()
+                                                .try_into()
+                                                .unwrap();
+                                            let (lhs_unsized, rhs_unsized) = x_pri_key.split_at(16);
+                                            let pri_key_lhs: [u8; 16] =
+                                                lhs_unsized.try_into().unwrap();
+                                            let pri_key_rhs: [u8; 16] =
+                                                rhs_unsized.try_into().unwrap();
+
+                                            let (lhs_unsized, rhs_unsized) = pub_key.split_at(16);
+                                            let pub_key_lhs: [u8; 16] =
+                                                lhs_unsized.try_into().unwrap();
+                                            let pub_key_rhs: [u8; 16] =
+                                                rhs_unsized.try_into().unwrap();
+
+                                            let blocks = [
+                                                pri_key_lhs,
+                                                pri_key_rhs,
+                                                pub_key_lhs,
+                                                pub_key_rhs,
+                                            ];
+
                                             let _ = mfrc.handle_write(
                                                 &uid,
                                                 input_pin_hash_lhs,
                                                 input_pin_hash_rhs,
+                                                blocks,
                                             );
                                         }
                                         // '#' -> read first sector -> check hash vs. given input
@@ -279,13 +318,38 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
                                         11u8 => {
                                             info!("rfid: # read");
                                             // closure to ensure crypto is stopped and card is halted even if read/write errors
-                                            let _ = mfrc.handle_read(
+                                            let sectors_res = mfrc.handle_read(
                                                 &uid,
                                                 input_pin_hash_lhs,
                                                 input_pin_hash_rhs,
                                             );
+                                            match sectors_res {
+                                                Ok(sectors) => {
+                                                    for sector in sectors.iter() {
+                                                        info!("rfid: read sectors: {:?}", sector);
+                                                    }
+                                                    let x_pri_key =
+                                                        [sectors[0][0], sectors[0][1]].concat();
+                                                    let pri_key: [u8; 32] =
+                                                        <CryptoEsp32 as Crypto>::aes_ctr_decrypt(
+                                                            &data_key, &[0u8; 16], &x_pri_key,
+                                                        )
+                                                        .await
+                                                        .unwrap()
+                                                        .try_into()
+                                                        .unwrap();
+                                                    let pub_key: [u8; 32] =
+                                                        [sectors[1][0], sectors[1][1]]
+                                                            .concat()
+                                                            .try_into()
+                                                            .unwrap();
+                                                }
+                                                Err(err) => {
+                                                    info!("rfid: error on read: {:?}", err);
+                                                }
+                                            }
                                         }
-                                        // no such command: chatch all -> reset input
+                                        // no such command: chatch all
                                         _ => {
                                             info!("rfid: invalid command.");
                                             // halt card

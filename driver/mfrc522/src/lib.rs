@@ -153,6 +153,7 @@ pub enum Mfrc522Error {
     WriteDataNotAcknowledged,
     Ops,
     WriteReadbackMismatch,
+    PinDeniedAccessDeclined,
 }
 
 pub struct Mfrc522<'a, Dm: DriverMode> {
@@ -529,25 +530,49 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
         uid: &[u8; 4],
         lhs: [u8; 16],
         rhs: [u8; 16],
+        blocks: [[u8; 16]; 4],
     ) -> Result<(), Mfrc522Error> {
         // closure to ensure crypto is stopped and card is halted even if read/write errors
         let result = (|| -> Result<(), Mfrc522Error> {
             self.authenticate(1u8, &DEFAULT_KEY, &uid)?;
-            info!("rfid: authentication successful");
 
             self.write_block(1u8, &lhs)?;
             self.write_block(2u8, &rhs)?;
 
             // readback to verify write op
-            let retrieved_lhs = self.read_block(1u8)?;
-            let retrieved_rhs = self.read_block(2u8)?;
-
-            if retrieved_lhs != lhs || retrieved_rhs != rhs {
-                Err(Mfrc522Error::WriteReadbackMismatch)
-            } else {
-                info!("rfid: readback verified");
-                Ok(())
+            let mut retrieved_lhs = self.read_block(1u8)?;
+            let mut retrieved_rhs = self.read_block(2u8)?;
+            if lhs != retrieved_lhs || rhs != retrieved_rhs {
+                return Err(Mfrc522Error::WriteReadbackMismatch);
             }
+
+            self.authenticate(4u8, &DEFAULT_KEY, &uid)?;
+            self.write_block(4u8, &blocks[0])?;
+            self.write_block(5u8, &blocks[1])?;
+            // self.write_block(6u8, ...)?;
+            retrieved_lhs = self.read_block(4u8)?;
+            retrieved_rhs = self.read_block(5u8)?;
+            if blocks[0] != retrieved_lhs || blocks[1] != retrieved_rhs {
+                return Err(Mfrc522Error::WriteReadbackMismatch);
+            }
+            //let retrieved_block_6 = self.read_block(6u8)?;
+
+            self.authenticate(8u8, &DEFAULT_KEY, &uid)?;
+            self.write_block(8u8, &blocks[2])?;
+            self.write_block(9u8, &blocks[3])?;
+            // self.write_block(10u8, ...)?;
+            retrieved_lhs = self.read_block(8u8)?;
+            retrieved_rhs = self.read_block(9u8)?;
+            if blocks[2] != retrieved_lhs || blocks[3] != retrieved_rhs {
+                return Err(Mfrc522Error::WriteReadbackMismatch);
+            }
+            // let retrieved_block_10 = self.read_block(10u8)?;
+
+            // self.authenticate(12u8, &DEFAULT_KEY, &uid)?;
+            // self.write_block(12u8, &blocks[4])?;
+            // self.write_block(13u8, &blocks[5])?;
+
+            Ok(())
         })();
 
         // halt card then stop crypto
@@ -561,11 +586,10 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
         uid: &[u8; 4],
         lhs: [u8; 16],
         rhs: [u8; 16],
-    ) -> Result<(), Mfrc522Error> {
+    ) -> Result<[[[u8; 16]; 3]; 2], Mfrc522Error> {
         // closure to ensure crypto is stopped and card is halted even if read/write errors
-        let result = (|| -> Result<(), Mfrc522Error> {
+        let result = (|| -> Result<[[[u8; 16]; 3]; 2], Mfrc522Error> {
             self.authenticate(1u8, &DEFAULT_KEY, &uid)?;
-            info!("rfid: authentication successful");
 
             let retrieved_lhs = self.read_block(1u8)?;
             let retrieved_rhs = self.read_block(2u8)?;
@@ -573,16 +597,13 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
             /*
             // sector-tail debug
             let block_3 =
-                self.read_block(FIRST_BLOCK + 2)?;
+                self.read_block(3u8)?;
             info!("rfid: block 3: {:?}", block_3);
             */
 
             if lhs == retrieved_lhs && rhs == retrieved_rhs {
-                info!("rfid: pin verified. further access granted.");
-
                 self.authenticate(4u8, &DEFAULT_KEY, &uid)?;
-                info!("rfid: authentication successful");
-                let blocks = [
+                let second_sector = [
                     self.read_block(4u8)?,
                     self.read_block(5u8)?,
                     self.read_block(6u8)?,
@@ -591,15 +612,20 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
                 /*
                 // sector-tail debug
                 let block_7 =
-                    self.read_block(FOURTH_BLOCK + 3)?;
+                    self.read_block(7u8)?;
                 info!("rfid: block 7: {:?}", block_7);
                 */
 
-                info!("rfid: blocks 4..=6: {:?}", blocks);
+                self.authenticate(8u8, &DEFAULT_KEY, &uid)?;
+                let third_sector = [
+                    self.read_block(8u8)?,
+                    self.read_block(9u8)?,
+                    self.read_block(10u8)?,
+                ];
+                Ok([second_sector, third_sector])
             } else {
-                info!("rfid: pin denied. further access declined.");
+                return Err(Mfrc522Error::PinDeniedAccessDeclined);
             }
-            Ok(())
         })();
 
         // halt card then stop crypto

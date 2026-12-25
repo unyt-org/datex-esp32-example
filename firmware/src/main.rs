@@ -6,6 +6,7 @@ extern crate alloc;
 
 use core::time::Duration;
 use datex_embedded::core::task::sleep;
+use datex_embedded::core::time::now_ms;
 
 use esp_hal::analog::adc::{Adc, AdcConfig, Attenuation};
 use esp_hal::gpio::{Level, Output, OutputConfig};
@@ -28,6 +29,8 @@ use esp_hal::aes::Aes;
 use esp_hal::gpio::DriveMode;
 use esp_hal::gpio::{Input, InputConfig, Pull};
 
+use core::array;
+
 const KEYPAD_KEYS: [[u8; 3]; 4] = [[1, 2, 3], [4, 5, 6], [7, 8, 9], [10, 0, 11]];
 
 fn repeating_xor(data: &[u8; 32], key: &[u8; 5]) -> [u8; 32] {
@@ -38,25 +41,36 @@ fn repeating_xor(data: &[u8; 32], key: &[u8; 5]) -> [u8; 32] {
     result
 }
 
+enum KeyEvent {
+    Down(u8),
+    Release { key: u8, duration: Duration },
+}
+
+#[derive(Default)]
+struct KeyState {
+    raw: bool,
+    canditate: bool,
+    stable: bool,
+    samples: u8,
+    pressed_when: Option<Duration>,
+}
+
 pub struct Keypad<'d> {
     rows: [Output<'d>; 4],
     cols: [Input<'d>; 3],
 
-    raw: [[bool; 3]; 4],
-    candidate: [[bool; 3]; 4],
-    stable: [[bool; 3]; 4],
-    stable_samples: [[u8; 3]; 4],
+    keys: [[KeyState; 3]; 4],
 }
+
+const DEBOUNCE_SAMPLES: u8 = 3;
 
 impl<'d> Keypad<'d> {
     fn new(rows: [Output<'d>; 4], cols: [Input<'d>; 3]) -> Self {
         Self {
             rows,
             cols,
-            raw: [[false; 3]; 4],
-            candidate: [[false; 3]; 4],
-            stable: [[false; 3]; 4],
-            stable_samples: [[0u8; 3]; 4],
+
+            keys: array::from_fn(|_| array::from_fn(|_| KeyState::default())),
         }
     }
 
@@ -71,45 +85,47 @@ impl<'d> Keypad<'d> {
             sleep(Duration::from_millis(2)).await;
 
             for col in 0..3 {
-                self.raw[row][col] = self.cols[col].is_low();
+                self.keys[row][col].raw = self.cols[col].is_low();
             }
 
             self.rows[row].set_high();
         }
     }
 
-    fn debounce(&mut self) -> Option<u8> {
-        let mut possibly_input_char = None;
+    fn update_after_scan<F>(&mut self, now: Duration, mut emit: F)
+    where
+        F: FnMut(KeyEvent),
+    {
         for row in 0..4 {
             for col in 0..3 {
-                if self.raw[row][col] != self.candidate[row][col] {
-                    self.candidate[row][col] = self.raw[row][col];
-                    self.stable_samples[row][col] = 0;
+                let state = &mut self.keys[row][col];
+                if state.raw != state.canditate {
+                    state.canditate = state.raw;
+                    state.samples = 1;
                 } else {
-                    self.stable_samples[row][col] = self.stable_samples[row][col].saturating_add(1);
+                    state.samples = state.samples.saturating_add(1);
                 }
 
-                if self.stable_samples[row][col] >= 3
-                    && self.stable[row][col] != self.candidate[row][col]
-                {
-                    self.stable[row][col] = self.candidate[row][col];
-                    if self.stable[row][col] {
-                        /*
-                        info!(
-                            "key down: {} (row={}, col={})",
-                            KEYPAD_KEYS[row][col], row, col,
-                        );
-                        */
-                        // keypad_input[keypad_input_idx as usize] = KEYPAD_KEYS[row][col];
-                        // keypad_input_idx += 1;
-                        possibly_input_char = Some(KEYPAD_KEYS[row][col]);
-                    } else {
-                        // info!("key released: {}", KEYPAD_KEYS[row][col]);
+                if state.samples < DEBOUNCE_SAMPLES || state.stable == state.canditate {
+                    continue;
+                }
+
+                state.stable = state.canditate;
+
+                let key = KEYPAD_KEYS[row][col];
+                if state.stable {
+                    state.pressed_when = Some(now);
+                    emit(KeyEvent::Down(key))
+                } else {
+                    if let Some(pressed_when) = state.pressed_when.take() {
+                        emit(KeyEvent::Release {
+                            key,
+                            duration: now.saturating_sub(pressed_when),
+                        });
                     }
                 }
             }
         }
-        possibly_input_char
     }
 }
 
@@ -243,10 +259,18 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
                             // loop for keypad input
                             loop {
                                 keypad.scan_matrix().await;
-                                if let Some(key) = keypad.debounce() {
-                                    keypad_input[keypad_input_idx] = key;
-                                    keypad_input_idx += 1;
-                                }
+                                let now = Duration::from_millis(now_ms());
+
+                                keypad.update_after_scan(now, |key_event| match key_event {
+                                    KeyEvent::Down(key) => {
+                                        // info!("keypad: key down: {}", key);
+                                    }
+                                    KeyEvent::Release { key, duration } => {
+                                        // info!("keypad: rel: {}, time held: {:?}", key, duration);
+                                        keypad_input[keypad_input_idx] = key;
+                                        keypad_input_idx += 1;
+                                    }
+                                });
 
                                 // wait for full input
                                 if keypad_input_idx == 6 {

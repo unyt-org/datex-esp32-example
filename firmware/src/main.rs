@@ -46,7 +46,7 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
     info!("Endpoint: {:?}", runtime.endpoint());
 
     let mut aes = Aes::new(ctx.peripherals.AES);
-    // #[cfg(feature = "debug")]
+    #[cfg(feature = "debug")]
     {
         info!("crypto tests: running");
         // checking hardware accelerated aes-gcm on test vectors from:

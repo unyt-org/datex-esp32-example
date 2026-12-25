@@ -4,5 +4,26 @@ members = [
   "firmware/",
   "driver/ina219/",
   "driver/ds18b20/",
-  "driver/mfrc522/"
+  "driver/mfrc522/",
+  "driver/keypad/",
 ]
+
+[workspace.dependencies]
+esp-hal = { version = "1.1.1", features = [
+  "log-04",
+  "unstable",
+] }
+esp-rtos = { version = "0.3.0", features = [
+  "embassy",
+  "esp-alloc",
+  "esp-radio",
+  "log-04",
+] }
+log = "0.4.27"
+datex-embedded = { 
+  version = "0.0.2", 
+  features = [
+    "websocket-client-tls", 
+    "esp_shared",
+  ] 
+} # , git = "https://github.com/unyt-org/datex-embedded"

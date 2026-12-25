@@ -244,26 +244,22 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
                                     }
                                     let input_pin: [u8; 5] = keypad_input[1..].try_into().unwrap();
 
-                                    // hash input pin and split
-                                    let input_pin_hashed =
-                                        <CryptoEsp32 as Crypto>::hash_sha256(&input_pin)
-                                            .await
-                                            .unwrap();
-                                    let (lhs_unsized, rhs_unsized) = input_pin_hashed.split_at(16);
-                                    let input_pin_hash_lhs: [u8; 16] =
-                                        lhs_unsized.try_into().unwrap();
-                                    let input_pin_hash_rhs: [u8; 16] =
-                                        rhs_unsized.try_into().unwrap();
-
-                                    let ikm = repeating_xor(&input_pin_hashed, &input_pin);
-                                    let data_key =
-                                        <CryptoEsp32 as Crypto>::hash_sha256(&ikm).await.unwrap();
-
                                     match lead_char {
                                         // '*' -> write
                                         // '*' -> hash given input and write hash in first sector
                                         10u8 => {
                                             info!("rfid: * write");
+
+                                            // gen salt and derive data key
+                                            let salt = <CryptoEsp32 as Crypto>::random_bytes(16);
+                                            let ikm =
+                                                <CryptoEsp32 as Crypto>::hash_sha256(&input_pin)
+                                                    .await
+                                                    .unwrap();
+                                            let data_key =
+                                                <CryptoEsp32 as Crypto>::hkdf_sha256(&ikm, &salt)
+                                                    .await
+                                                    .unwrap();
 
                                             // gen sig keys -> split into blocks
                                             let (pub_key, pri_key) =
@@ -271,37 +267,29 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
                                                     .await
                                                     .unwrap();
 
-                                            let x_pri_key: [u8; 32] = CryptoEsp32::aes_ctr(
-                                                &mut aes, &data_key, &[0u8; 16], &pri_key,
-                                            )
-                                            .await
-                                            .unwrap()
-                                            .try_into()
-                                            .unwrap();
-                                            let (lhs_unsized, rhs_unsized) = x_pri_key.split_at(16);
-                                            let pri_key_lhs: [u8; 16] =
-                                                lhs_unsized.try_into().unwrap();
-                                            let pri_key_rhs: [u8; 16] =
-                                                rhs_unsized.try_into().unwrap();
+                                            let nonce: [u8; 12] =
+                                                <CryptoEsp32 as Crypto>::random_bytes(12)
+                                                    .try_into()
+                                                    .unwrap();
+                                            let (enc_pri_key, enc_pri_key_tag) =
+                                                CryptoEsp32::aes_gcm_enc(
+                                                    &mut aes, &data_key, &nonce, &pub_key, &pri_key,
+                                                )
+                                                .await
+                                                .unwrap();
 
-                                            let (lhs_unsized, rhs_unsized) = pub_key.split_at(16);
-                                            let pub_key_lhs: [u8; 16] =
-                                                lhs_unsized.try_into().unwrap();
-                                            let pub_key_rhs: [u8; 16] =
-                                                rhs_unsized.try_into().unwrap();
-
-                                            let blocks = [
-                                                pri_key_lhs,
-                                                pri_key_rhs,
-                                                pub_key_lhs,
-                                                pub_key_rhs,
-                                            ];
+                                            let (enc_pri_key_blocks, _) =
+                                                enc_pri_key.as_chunks::<16>();
+                                            let (pub_key_blocks, _) = pub_key.as_chunks::<16>();
+                                            let sized_salt: [u8; 16] = salt.try_into().unwrap();
 
                                             let _ = mfrc.handle_write(
                                                 &uid,
-                                                input_pin_hash_lhs,
-                                                input_pin_hash_rhs,
-                                                blocks,
+                                                pub_key_blocks,
+                                                enc_pri_key_blocks,
+                                                enc_pri_key_tag,
+                                                sized_salt,
+                                                nonce,
                                             );
                                         }
                                         // '#' -> read first sector -> check hash vs. given input
@@ -309,30 +297,58 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
                                         11u8 => {
                                             info!("rfid: # read");
                                             // closure to ensure crypto is stopped and card is halted even if read/write errors
-                                            let sectors_res = mfrc.handle_read(
-                                                &uid,
-                                                input_pin_hash_lhs,
-                                                input_pin_hash_rhs,
-                                            );
-                                            match sectors_res {
-                                                Ok(sectors) => {
-                                                    for sector in sectors.iter() {
-                                                        info!("rfid: read sectors: {:?}", sector);
+                                            let auth_frame = mfrc.read_auth_frame(&uid);
+                                            match auth_frame {
+                                                Ok(auth_blocks) => {
+                                                    for block in auth_blocks.iter() {
+                                                        info!("rfid: auth blocks: {:?}", block);
                                                     }
-                                                    let x_pri_key =
-                                                        [sectors[0][0], sectors[0][1]].concat();
-                                                    let _pri_key: [u8; 32] = CryptoEsp32::aes_ctr(
-                                                        &mut aes, &data_key, &[0u8; 16], &x_pri_key,
+
+                                                    // reassemble info
+                                                    let pub_key =
+                                                        [auth_blocks[0], auth_blocks[1]].concat();
+                                                    let enc_pri_key =
+                                                        [auth_blocks[2], auth_blocks[3]].concat();
+                                                    let tag = auth_blocks[4];
+                                                    let salt = auth_blocks[5];
+                                                    let nonce_block = auth_blocks[6];
+                                                    let nonce: [u8; 12] =
+                                                        nonce_block[..12].try_into().unwrap();
+                                                    let _ = auth_blocks[7];
+
+                                                    // derive key
+                                                    let ikm = <CryptoEsp32 as Crypto>::hash_sha256(
+                                                        &input_pin,
                                                     )
                                                     .await
-                                                    .unwrap()
-                                                    .try_into()
                                                     .unwrap();
-                                                    let _pub_key: [u8; 32] =
-                                                        [sectors[1][0], sectors[1][1]]
-                                                            .concat()
-                                                            .try_into()
-                                                            .unwrap();
+                                                    let data_key =
+                                                        <CryptoEsp32 as Crypto>::hkdf_sha256(
+                                                            &ikm, &salt,
+                                                        )
+                                                        .await
+                                                        .unwrap();
+                                                    let pri_key_dec_res = CryptoEsp32::aes_gcm_dec(
+                                                        &mut aes,
+                                                        &data_key,
+                                                        &nonce,
+                                                        &pub_key,
+                                                        &enc_pri_key,
+                                                        &tag,
+                                                    )
+                                                    .await;
+
+                                                    match pri_key_dec_res {
+                                                        Ok(pri_key) => {
+                                                            info!("rfid: pri key retrieved.");
+                                                        }
+                                                        Err(err) => {
+                                                            info!(
+                                                                "rfid: error retrieving key: {:?}",
+                                                                err
+                                                            );
+                                                        }
+                                                    }
                                                 }
                                                 Err(err) => {
                                                     info!("rfid: error on read: {:?}", err);

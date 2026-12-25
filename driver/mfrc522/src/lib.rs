@@ -527,49 +527,66 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
     pub fn handle_write(
         &mut self,
         uid: &[u8; 4],
-        lhs: [u8; 16],
-        rhs: [u8; 16],
-        blocks: [[u8; 16]; 4],
+        // first sector, 32 bytes (belongs to aad)
+        // block 1, 2
+        pub_key: &[[u8; 16]],
+        // second sector, 32 bytes
+        // block 4, 5
+        enc_pri_key: &[[u8; 16]],
+        // second sector, 16 bytes
+        // block 6
+        tag: [u8; 16],
+        // third sector, 28bytes crypto metadata
+        // block 8
+        salt: [u8; 16],
+        // block 9, padding at the end
+        nonce: [u8; 12],
+        // third sector, 20 bytes... for other metadata?
     ) -> Result<(), Mfrc522Error> {
         // closure to ensure crypto is stopped and card is halted even if read/write errors
         let result = (|| -> Result<(), Mfrc522Error> {
             self.authenticate(1u8, &DEFAULT_KEY, uid)?;
 
-            self.write_block(1u8, &lhs)?;
-            self.write_block(2u8, &rhs)?;
+            self.write_block(1u8, &pub_key[0])?;
+            self.write_block(2u8, &pub_key[1])?;
 
-            // readback to verify write op
             let mut retrieved_lhs = self.read_block(1u8)?;
             let mut retrieved_rhs = self.read_block(2u8)?;
-            if lhs != retrieved_lhs || rhs != retrieved_rhs {
+
+            if pub_key[0] != retrieved_lhs || pub_key[1] != retrieved_rhs {
                 return Err(Mfrc522Error::WriteReadbackMismatch);
             }
 
             self.authenticate(4u8, &DEFAULT_KEY, uid)?;
-            self.write_block(4u8, &blocks[0])?;
-            self.write_block(5u8, &blocks[1])?;
-            // self.write_block(6u8, ...)?;
+            self.write_block(4u8, &enc_pri_key[0])?;
+            self.write_block(5u8, &enc_pri_key[1])?;
+            self.write_block(6u8, &tag)?;
+
             retrieved_lhs = self.read_block(4u8)?;
             retrieved_rhs = self.read_block(5u8)?;
-            if blocks[0] != retrieved_lhs || blocks[1] != retrieved_rhs {
+            let retrieved_tag = self.read_block(6u8)?;
+
+            if enc_pri_key[0] != retrieved_lhs
+                || enc_pri_key[1] != retrieved_rhs
+                || tag != retrieved_tag
+            {
                 return Err(Mfrc522Error::WriteReadbackMismatch);
             }
-            //let retrieved_block_6 = self.read_block(6u8)?;
+
+            // padding nonce to fit into 16 bytes
+            let mut padded_nonce = [0u8; 16];
+            padded_nonce[..12].copy_from_slice(&nonce);
 
             self.authenticate(8u8, &DEFAULT_KEY, uid)?;
-            self.write_block(8u8, &blocks[2])?;
-            self.write_block(9u8, &blocks[3])?;
+            self.write_block(8u8, &salt)?;
+            self.write_block(9u8, &padded_nonce)?;
             // self.write_block(10u8, ...)?;
-            retrieved_lhs = self.read_block(8u8)?;
-            retrieved_rhs = self.read_block(9u8)?;
-            if blocks[2] != retrieved_lhs || blocks[3] != retrieved_rhs {
+            let retrieved_salt = self.read_block(8u8)?;
+            let retrieved_padded_nonce = self.read_block(9u8)?;
+
+            if salt != retrieved_salt || padded_nonce != retrieved_padded_nonce {
                 return Err(Mfrc522Error::WriteReadbackMismatch);
             }
-            // let retrieved_block_10 = self.read_block(10u8)?;
-
-            // self.authenticate(12u8, &DEFAULT_KEY, &uid)?;
-            // self.write_block(12u8, &blocks[4])?;
-            // self.write_block(13u8, &blocks[5])?;
 
             Ok(())
         })();
@@ -580,18 +597,15 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
         result
     }
 
-    pub fn handle_read(
-        &mut self,
-        uid: &[u8; 4],
-        lhs: [u8; 16],
-        rhs: [u8; 16],
-    ) -> Result<[[[u8; 16]; 3]; 2], Mfrc522Error> {
+    pub fn read_auth_frame(&mut self, uid: &[u8; 4]) -> Result<[[u8; 16]; 8], Mfrc522Error> {
         // closure to ensure crypto is stopped and card is halted even if read/write errors
-        let result = (|| -> Result<[[[u8; 16]; 3]; 2], Mfrc522Error> {
+        let result = (|| -> Result<[[u8; 16]; 8], Mfrc522Error> {
+            let mut frame = [[0u8; 16]; 8];
             self.authenticate(1u8, &DEFAULT_KEY, uid)?;
 
-            let retrieved_lhs = self.read_block(1u8)?;
-            let retrieved_rhs = self.read_block(2u8)?;
+            // pub key
+            frame[0] = self.read_block(1u8)?;
+            frame[1] = self.read_block(2u8)?;
 
             /*
             // sector-tail debug
@@ -600,31 +614,25 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
             info!("rfid: block 3: {:?}", block_3);
             */
 
-            if lhs == retrieved_lhs && rhs == retrieved_rhs {
-                self.authenticate(4u8, &DEFAULT_KEY, uid)?;
-                let second_sector = [
-                    self.read_block(4u8)?,
-                    self.read_block(5u8)?,
-                    self.read_block(6u8)?,
-                ];
+            // pri key and tag
+            self.authenticate(4u8, &DEFAULT_KEY, uid)?;
+            frame[2] = self.read_block(4u8)?;
+            frame[3] = self.read_block(5u8)?;
+            frame[4] = self.read_block(6u8)?;
 
-                /*
-                // sector-tail debug
-                let block_7 =
-                    self.read_block(7u8)?;
-                info!("rfid: block 7: {:?}", block_7);
-                */
+            /*
+            // sector-tail debug
+            let block_7 =
+                self.read_block(7u8)?;
+            info!("rfid: block 7: {:?}", block_7);
+            */
 
-                self.authenticate(8u8, &DEFAULT_KEY, uid)?;
-                let third_sector = [
-                    self.read_block(8u8)?,
-                    self.read_block(9u8)?,
-                    self.read_block(10u8)?,
-                ];
-                Ok([second_sector, third_sector])
-            } else {
-                Err(Mfrc522Error::PinDeniedAccessDeclined)
-            }
+            // salt, nonce, free space
+            self.authenticate(8u8, &DEFAULT_KEY, uid)?;
+            frame[5] = self.read_block(8u8)?;
+            frame[6] = self.read_block(9u8)?;
+            frame[7] = self.read_block(10u8)?;
+            Ok(frame)
         })();
 
         // halt card then stop crypto

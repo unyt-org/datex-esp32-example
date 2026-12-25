@@ -1,0 +1,8 @@
+[package]
+name = "mfrc522"
+version = "0.0.1"
+edition = "2024"
+
+[dependencies]
+esp-hal = { workspace = true }
+log = { workspace = true }

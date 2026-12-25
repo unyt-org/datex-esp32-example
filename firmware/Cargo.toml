@@ -1,0 +1,43 @@
+[package]
+edition      = "2024"
+name         = "datex-esp32-example"
+version      = "0.0.2"
+
+[dependencies]
+esp-hal = { workspace = true }
+esp-rtos = { workspace = true }
+log = { workspace = true }
+datex-embedded = { workspace = true } 
+
+embassy-executor = { version = "0.10.0", features = ["log"] }
+esp-println = { version = "0.17.0", features = ["log-04"] }
+
+datex-facades = { version = "0.0.1" }
+datex-impls-esp32 = { version = "0.0.1" }
+
+ina219 = { path = "../driver/ina219/" }
+ds18b20 = { path = "../driver/ds18b20/" }
+mfrc522 = { path = "../driver/mfrc522/" }
+keypad = { path = "../driver/keypad/"}
+
+# temporary 
+hex-literal = { version = "1.1.0", optional = true }
+
+[features]
+target_esp32 = ["esp-hal/esp32", "esp-rtos/esp32", "esp-println/esp32", "datex-embedded/target_esp32"]
+target_esp32s3 = ["esp-hal/esp32s3", "esp-rtos/esp32s3", "esp-println/esp32s3", "datex-embedded/target_esp32s3"]
+target_esp32c2 = ["esp-hal/esp32c2", "esp-rtos/esp32c2", "esp-println/esp32c2", "datex-embedded/target_esp32c2"]
+debug = ["dep:hex-literal"]
+
+# Caps logging at WARN
+quiet-logs = ["log/release_max_level_warn"]
+
+[profile.dev]
+# Rust debug is too slow.
+# For debug builds always builds with some optimization
+opt-level = "s"
+
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1

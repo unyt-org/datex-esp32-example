@@ -139,9 +139,9 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
     let mut keypad_input_idx: usize = 0;
     let mut keypad_input = [0u8; 6];
 
+    let mut aes = Aes::new(ctx.peripherals.AES);
     /*
     // crypto test...
-    let mut aes = Aes::new(ctx.peripherals.AES);
     let mut key = [0u8; 32];
     for (i, val) in key.iter_mut().enumerate() {
         if i % 2 == 0 {
@@ -150,12 +150,23 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
     }
     let iv = [0u8; 16];
     let plaintext = &[19u8, 17u8, 13u8, 11u8, 7u8, 5u8, 3u8, 2u8, 254u8];
-    let y = CryptoEsp32::aes_ctr(&mut aes, &key, &iv, plaintext)
+    let ciphertext_a = CryptoEsp32::aes_ctr(&mut aes, &key, &iv, plaintext)
         .await
         .unwrap();
-    let x = CryptoEsp32::aes_ctr(&mut aes, &key, &iv, &y).await.unwrap();
-    assert_eq!(&x, plaintext);
-    assert_ne!(&y, plaintext);
+    let deciphered_a = CryptoEsp32::aes_ctr(&mut aes, &key, &iv, &ciphertext_a)
+        .await
+        .unwrap();
+
+    let ciphertext_b = <CryptoEsp32 as Crypto>::aes_ctr_encrypt(&key, &iv, plaintext)
+        .await
+        .unwrap();
+    let deciphered_b = <CryptoEsp32 as Crypto>::aes_ctr_encrypt(&key, &iv, &ciphertext_b)
+        .await
+        .unwrap();
+    assert_eq!(&ciphertext_a, &ciphertext_b);
+    assert_eq!(&deciphered_a, &plaintext);
+    assert_eq!(&deciphered_b, &plaintext);
+    assert_ne!(&ciphertext_a, &plaintext);
     info!("Roundtripped matches plaintext but ciphertext does not");
     */
 
@@ -279,14 +290,13 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
                                                     .await
                                                     .unwrap();
 
-                                            let x_pri_key: [u8; 32] =
-                                                <CryptoEsp32 as Crypto>::aes_ctr_encrypt(
-                                                    &data_key, &[0u8; 16], &pri_key,
-                                                )
-                                                .await
-                                                .unwrap()
-                                                .try_into()
-                                                .unwrap();
+                                            let x_pri_key: [u8; 32] = CryptoEsp32::aes_ctr(
+                                                &mut aes, &data_key, &[0u8; 16], &pri_key,
+                                            )
+                                            .await
+                                            .unwrap()
+                                            .try_into()
+                                            .unwrap();
                                             let (lhs_unsized, rhs_unsized) = x_pri_key.split_at(16);
                                             let pri_key_lhs: [u8; 16] =
                                                 lhs_unsized.try_into().unwrap();
@@ -330,14 +340,13 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
                                                     }
                                                     let x_pri_key =
                                                         [sectors[0][0], sectors[0][1]].concat();
-                                                    let pri_key: [u8; 32] =
-                                                        <CryptoEsp32 as Crypto>::aes_ctr_decrypt(
-                                                            &data_key, &[0u8; 16], &x_pri_key,
-                                                        )
-                                                        .await
-                                                        .unwrap()
-                                                        .try_into()
-                                                        .unwrap();
+                                                    let pri_key: [u8; 32] = CryptoEsp32::aes_ctr(
+                                                        &mut aes, &data_key, &[0u8; 16], &x_pri_key,
+                                                    )
+                                                    .await
+                                                    .unwrap()
+                                                    .try_into()
+                                                    .unwrap();
                                                     let pub_key: [u8; 32] =
                                                         [sectors[1][0], sectors[1][1]]
                                                             .concat()

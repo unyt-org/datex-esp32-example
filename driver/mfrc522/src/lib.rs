@@ -153,6 +153,8 @@ pub enum Mfrc522Error {
     Ops,
     WriteReadbackMismatch,
     PinDeniedAccessDeclined,
+    ReadRegisterError,
+    WriteRegisterError,
 }
 
 pub struct Mfrc522<'a, Dm: DriverMode> {
@@ -170,57 +172,65 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
     /// bit 6..1: register address
     /// bit 0:    reservd, always zero
     /// note: keep cs asserted throughout the two-byte transfer
-    pub fn read_reg(&mut self, reg: u8) -> u8 {
+    pub fn read_reg(&mut self, reg: u8) -> Result<u8, Mfrc522Error> {
         // frame containing address and dummy
         let mut frame = [0x80 | ((reg << 1) & 0x7E), (0x00)];
 
         self.cs.set_low();
-        self.spi.transfer(&mut frame).unwrap();
+        self.spi
+            .transfer(&mut frame)
+            .map_err(|_| Mfrc522Error::ReadRegisterError)?;
         self.cs.set_high();
 
-        frame[1]
+        Ok(frame[1])
     }
 
     /// see read
-    fn write_reg(&mut self, reg: u8, value: u8) {
+    fn write_reg(&mut self, reg: u8, value: u8) -> Result<(), Mfrc522Error> {
         let mut frame = [(reg << 1) & 0x7E, value];
 
         self.cs.set_low();
-        self.spi.transfer(&mut frame).unwrap();
+        self.spi
+            .transfer(&mut frame)
+            .map_err(|_| Mfrc522Error::WriteRegisterError)?;
         self.cs.set_high();
+        Ok(())
     }
 
-    fn set_bits(&mut self, reg: u8, mask: u8) {
-        let value = self.read_reg(reg);
-        self.write_reg(reg, value | mask);
+    fn set_bits(&mut self, reg: u8, mask: u8) -> Result<(), Mfrc522Error> {
+        let value = self.read_reg(reg)?;
+        self.write_reg(reg, value | mask)?;
+        Ok(())
     }
 
-    fn clear_bits(&mut self, reg: u8, mask: u8) {
-        let value = self.read_reg(reg);
-        self.write_reg(reg, value & !mask)
+    fn clear_bits(&mut self, reg: u8, mask: u8) -> Result<(), Mfrc522Error> {
+        let value = self.read_reg(reg)?;
+        self.write_reg(reg, value & !mask)?;
+        Ok(())
     }
 
-    pub fn init(&mut self) {
+    pub fn init(&mut self) -> Result<(), Mfrc522Error> {
         // soft reset: 0x0F
-        self.write_reg(regs::COMMAND, cmds::PCD_SOFT_RESET);
+        self.write_reg(regs::COMMAND, cmds::PCD_SOFT_RESET)?;
 
         // timer config
         // 0x8D automatic timer start on transmission and configs prescaler
-        self.write_reg(regs::T_MODE, values::TIMER_MODE);
-        self.write_reg(regs::T_PRESCALER, values::TIMER_PRESCALER); // std config
+        self.write_reg(regs::T_MODE, values::TIMER_MODE)?;
+        self.write_reg(regs::T_PRESCALER, values::TIMER_PRESCALER)?; // std config
         // H/L = 30/0 ~> timer reload value of 7680? (default)
-        self.write_reg(regs::T_RELOAD_H, values::TIMER_RELOAD_H);
-        self.write_reg(regs::T_RELOAD_L, values::TIMER_RELOAD_L);
+        self.write_reg(regs::T_RELOAD_H, values::TIMER_RELOAD_H)?;
+        self.write_reg(regs::T_RELOAD_L, values::TIMER_RELOAD_L)?;
 
         // crc preset (default) and 100% ask modulation
-        self.write_reg(regs::MODE, values::CRC_PRESET);
-        self.write_reg(regs::TX_ASK, values::ASK_MODULATION);
+        self.write_reg(regs::MODE, values::CRC_PRESET)?;
+        self.write_reg(regs::TX_ASK, values::ASK_MODULATION)?;
 
         // enable antenna (bits 0 and 1 control antenna drivers)
-        let tx_control = self.read_reg(regs::TX_CONTROL);
+        let tx_control = self.read_reg(regs::TX_CONTROL)?;
         if tx_control & bits::TX_ANTENNA_ENABLE != bits::TX_ANTENNA_ENABLE {
-            self.set_bits(regs::TX_CONTROL, bits::TX_ANTENNA_ENABLE);
+            self.set_bits(regs::TX_CONTROL, bits::TX_ANTENNA_ENABLE)?;
         }
+        Ok(())
     }
 
     fn transceive(
@@ -230,33 +240,33 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
         response: &mut [u8],
     ) -> Result<usize, Mfrc522Error> {
         // stop previous command
-        self.write_reg(regs::COMMAND, cmds::PCD_IDLE);
+        self.write_reg(regs::COMMAND, cmds::PCD_IDLE)?;
         // clear interrupt flags
-        self.write_reg(regs::COM_IRQ, values::IRQ_CLEAR_MASK);
+        self.write_reg(regs::COM_IRQ, values::IRQ_CLEAR_MASK)?;
         // flush fifo
-        self.write_reg(regs::FIFO_LEVEL, values::FIFO_FLUSH);
+        self.write_reg(regs::FIFO_LEVEL, values::FIFO_FLUSH)?;
 
         // load fifo and config last ransmitted bits
         for byte in data {
-            self.write_reg(regs::FIFO_DATA, *byte);
+            self.write_reg(regs::FIFO_DATA, *byte)?;
         }
-        self.write_reg(regs::BIT_FRAMING, tx_last_bits);
+        self.write_reg(regs::BIT_FRAMING, tx_last_bits)?;
 
         // start transceive
-        self.write_reg(regs::COMMAND, cmds::PCD_TRANSCEIVE);
-        self.set_bits(regs::BIT_FRAMING, bits::START_SEND);
+        self.write_reg(regs::COMMAND, cmds::PCD_TRANSCEIVE)?;
+        self.set_bits(regs::BIT_FRAMING, bits::START_SEND)?;
 
         // wait for completion with timeout
         // closure to ensure transceive operation is always properly stopped
         let result = (|| {
             for _ in 0..POLL_LIMIT {
                 // irq: interrupt request
-                let irq = self.read_reg(regs::COM_IRQ);
+                let irq = self.read_reg(regs::COM_IRQ)?;
 
                 // bit 5: RxIRq (receive operation completed)
                 // or bit 4: IdleIRq (cmd execution finished)
                 if irq & (bits::IRQ_RX | bits::IRQ_IDLE) != 0 {
-                    let error = self.read_reg(regs::ERROR);
+                    let error = self.read_reg(regs::ERROR)?;
 
                     if error & bits::ERR_TRANSCEIVE_MASK != 0 {
                         // better name for error?
@@ -275,19 +285,19 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
         })();
 
         // stop sending then call result closure
-        self.clear_bits(regs::BIT_FRAMING, bits::START_SEND);
-        self.write_reg(regs::COMMAND, cmds::PCD_IDLE);
+        self.clear_bits(regs::BIT_FRAMING, bits::START_SEND)?;
+        self.write_reg(regs::COMMAND, cmds::PCD_IDLE)?;
         result?;
 
         // fifo level register gives num of bytes available
-        let count = self.read_reg(regs::FIFO_LEVEL) as usize;
+        let count = self.read_reg(regs::FIFO_LEVEL)? as usize;
         if count > response.len() {
             return Err(Mfrc522Error::ResponseBufferTooSmall);
         }
 
         // fifo data register read advances fifo read pointer
         for byte in response.iter_mut().take(count) {
-            *byte = self.read_reg(regs::FIFO_DATA);
+            *byte = self.read_reg(regs::FIFO_DATA)?;
         }
         Ok(count)
     }
@@ -324,34 +334,34 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
 
     fn calculate_crc(&mut self, data: &[u8]) -> Result<[u8; 2], Mfrc522Error> {
         // stop previous command and clear CRC interrupt flag
-        self.write_reg(regs::COMMAND, cmds::PCD_IDLE);
-        self.write_reg(regs::DIV_IRQ, bits::IRQ_CRC);
+        self.write_reg(regs::COMMAND, cmds::PCD_IDLE)?;
+        self.write_reg(regs::DIV_IRQ, bits::IRQ_CRC)?;
 
         // flush and load data into fifo
-        self.write_reg(regs::FIFO_LEVEL, values::FIFO_FLUSH);
+        self.write_reg(regs::FIFO_LEVEL, values::FIFO_FLUSH)?;
         for byte in data {
-            self.write_reg(regs::FIFO_DATA, *byte);
+            self.write_reg(regs::FIFO_DATA, *byte)?;
         }
 
         // start CRC calculation and wait for completion
-        self.write_reg(regs::COMMAND, cmds::PCD_CALC_CRC);
+        self.write_reg(regs::COMMAND, cmds::PCD_CALC_CRC)?;
         let mut completed = false;
         for _ in 0..POLL_LIMIT {
-            let irq = self.read_reg(regs::DIV_IRQ);
+            let irq = self.read_reg(regs::DIV_IRQ)?;
             if irq & 0x04 != 0 {
                 completed = true;
                 break;
             }
         }
         // stop CRC calc
-        self.write_reg(regs::COMMAND, cmds::PCD_IDLE);
+        self.write_reg(regs::COMMAND, cmds::PCD_IDLE)?;
         if !completed {
             return Err(Mfrc522Error::CrcTimeout);
         }
 
         // low byte first CRC transmission
-        let low = self.read_reg(regs::CRC_RESULT_L);
-        let high = self.read_reg(regs::CRC_RESULT_H);
+        let low = self.read_reg(regs::CRC_RESULT_L)?;
+        let high = self.read_reg(regs::CRC_RESULT_H)?;
         Ok([low, high])
     }
 
@@ -402,9 +412,6 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
         self.write_reg(regs::COM_IRQ, values::IRQ_CLEAR_MASK);
         self.write_reg(regs::FIFO_LEVEL, values::FIFO_FLUSH);
 
-        // let's do inherit previous crypto sessions...
-        // self.stop_crypto();
-
         // build auth frame
         let mut frame = [0u8; values::MF_AUTH_FRAME_SIZE];
         frame[0] = cmds::PICC_MF_AUTH_KEY_A;
@@ -412,22 +419,22 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
         frame[2..8].copy_from_slice(key);
         frame[8..12].copy_from_slice(uid);
         for byte in frame {
-            self.write_reg(regs::FIFO_DATA, byte);
+            self.write_reg(regs::FIFO_DATA, byte)?;
         }
 
         // start authentiaction
         // successful authentication sets bit 3
-        self.write_reg(regs::COMMAND, cmds::PCD_MF_AUTHENT);
+        self.write_reg(regs::COMMAND, cmds::PCD_MF_AUTHENT)?;
         let result = (|| {
             for _ in 0..POLL_LIMIT {
-                let irq = self.read_reg(regs::COM_IRQ);
+                let irq = self.read_reg(regs::COM_IRQ)?;
                 if irq & bits::IRQ_IDLE != 0 {
-                    let error = self.read_reg(regs::ERROR);
+                    let error = self.read_reg(regs::ERROR)?;
                     if error & bits::ERR_AUTH_MASK != 0 {
                         return Err(Mfrc522Error::AuthenticationFailed);
                     }
 
-                    let status = self.read_reg(regs::STATUS2);
+                    let status = self.read_reg(regs::STATUS2)?;
                     if status & bits::CRYPTO1_ON == 0 {
                         return Err(Mfrc522Error::AuthenticationFailed);
                     }
@@ -443,8 +450,8 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
             Err(Mfrc522Error::SoftwareCommunicationTimeoutAuth)
         })();
         if result.is_err() {
-            self.write_reg(regs::COMMAND, cmds::PCD_IDLE);
-            self.stop_crypto();
+            self.write_reg(regs::COMMAND, cmds::PCD_IDLE)?;
+            self.stop_crypto()?;
         }
 
         result
@@ -504,8 +511,9 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
         Ok(())
     }
 
-    pub fn stop_crypto(&mut self) {
-        self.clear_bits(regs::STATUS2, bits::CRYPTO1_ON);
+    pub fn stop_crypto(&mut self) -> Result<(), Mfrc522Error> {
+        self.clear_bits(regs::STATUS2, bits::CRYPTO1_ON)?;
+        Ok(())
     }
 
     //
@@ -593,7 +601,7 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
 
         // halt card then stop crypto
         self.halt_card()?;
-        self.stop_crypto();
+        self.stop_crypto()?;
         result
     }
 
@@ -637,7 +645,7 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
 
         // halt card then stop crypto
         self.halt_card()?;
-        self.stop_crypto();
+        self.stop_crypto()?;
         result
     }
 }

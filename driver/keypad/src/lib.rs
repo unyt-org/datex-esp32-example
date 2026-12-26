@@ -93,3 +93,87 @@ impl<'d> Keypad<'d> {
         }
     }
 }
+
+const MULTITAP_TIMEOUT_MS: u64 = 500;
+const CHAR_MAP: [&[char]; 12] = [
+    &[' ', '0'],
+    &['.', ',', '?', '!', '1'],
+    &['a', 'b', 'c', '2'],
+    &['d', 'e', 'f', '3'],
+    &['g', 'h', 'i', '4'],
+    &['j', 'k', 'l', '5'],
+    &['m', 'n', 'o', '6'],
+    &['p', 'q', 'r', 's', '7'],
+    &['t', 'u', 'v', '8'],
+    &['w', 'x', 'y', 'z', '9'],
+    &['*'],
+    &['#'],
+];
+
+pub struct MultiTapInput {
+    last_key: Option<u8>,
+    tap_idx: usize,
+    last_press_ms: u64,
+    buffer: [char; 64],
+    len: usize,
+}
+
+impl MultiTapInput {
+    pub fn new() -> Self {
+        Self {
+            last_key: None,
+            tap_idx: 0,
+            last_press_ms: 0,
+            buffer: ['\0'; 64],
+            len: 0,
+        }
+    }
+
+    pub fn press(&mut self, key: u8, now_ms: u64) {
+        if key > 11 {
+            // error would be nicer
+            return;
+        }
+
+        let same_key = self.last_key == Some(key);
+        let within_tmeout = now_ms.saturating_sub(self.last_press_ms) < MULTITAP_TIMEOUT_MS;
+
+        if same_key && within_tmeout {
+            self.tap_idx = (self.tap_idx + 1) % CHAR_MAP[key as usize].len();
+        } else {
+            self.commit_pending();
+            self.last_key = Some(key);
+            self.tap_idx = 0;
+        }
+
+        self.last_press_ms = now_ms;
+        let ch = CHAR_MAP[key as usize][self.tap_idx];
+        if self.len < self.buffer.len() {
+            self.buffer[self.len] = ch;
+        }
+    }
+
+    pub fn tick(&mut self, now_ms: u64) {
+        if self.last_key.is_some()
+            && now_ms.saturating_sub(self.last_press_ms) >= MULTITAP_TIMEOUT_MS
+        {
+            self.commit_pending();
+        }
+    }
+
+    fn commit_pending(&mut self) {
+        if self.last_key.is_some() {
+            self.len += 1;
+            self.last_key = None;
+            self.tap_idx = 0;
+        }
+    }
+
+    pub fn as_copied_str(&self) -> impl Iterator<Item = char> + '_ {
+        self.buffer[..self.len].iter().copied()
+    }
+
+    pub fn clean_buffer(&mut self) {
+        self.buffer = ['\0'; 64];
+    }
+}

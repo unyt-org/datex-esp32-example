@@ -115,7 +115,7 @@ pub struct MultiTapInput {
     tap_idx: usize,
     last_press_ms: u64,
     buffer: [char; 64],
-    len: usize,
+    pub len: usize,
 }
 
 impl MultiTapInput {
@@ -173,7 +173,10 @@ impl MultiTapInput {
         self.buffer[..self.len].iter().copied()
     }
 
-    pub fn clean_buffer(&mut self) {
+    pub fn reset(&mut self) {
         self.buffer = ['\0'; 64];
+        self.len = 0;
+        self.last_key = None;
+        self.tap_idx = 0;
     }
 }

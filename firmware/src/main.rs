@@ -107,6 +107,26 @@ async fn test_crypto<'a>(mut aes: &'a mut Aes<'_>) {
     info!("crypto tests: success");
 }
 
+enum InputCmd {
+    Read,
+    Write,
+}
+
+const GIVEN_INPUT_MAX_LEN: usize = 13;
+struct GivenInput {
+    pub given: bool,
+    pub buff: [char; GIVEN_INPUT_MAX_LEN],
+}
+
+impl Default for GivenInput {
+    fn default() -> Self {
+        GivenInput {
+            given: false,
+            buff: ['\0'; GIVEN_INPUT_MAX_LEN],
+        }
+    }
+}
+
 #[datex_embedded::main("../config.dx")]
 async fn main(runtime: Runtime, ctx: Esp32Context) {
     info!("Endpoint: {:?}", runtime.endpoint());
@@ -135,11 +155,10 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
         Input::new(ctx.peripherals.GPIO14, col_config), // A7/D24 -> C3
     ];
     let mut keypad = Keypad::new(keypad_rows, keypad_cols);
-    let mut keypad_text_input = MultiTapInput::new();
-
-    // keypad input state
-    let mut keypad_input_idx: usize = 0;
-    let mut keypad_input = [0u8; 6];
+    let mut multi_tap_input = MultiTapInput::new();
+    let mut given_input = GivenInput::default();
+    // set read as default
+    let mut input_command_given: InputCmd = InputCmd::Read;
 
     // set up I2C for the INA219.
     let i2c = I2c::new(ctx.peripherals.I2C0, I2cConfig::default())
@@ -215,41 +234,66 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
                                 let now = Duration::from_millis(now_ms());
 
                                 keypad.update_after_scan(now, |key_event| match key_event {
+                                    // ignored
                                     KeyEvent::Down(_key) => {
                                         // info!("keypad: key down: {}", key);
-                                        for x in keypad_text_input.as_copied_str() {
-                                            info!("keypad: state: {:?}", x)
-                                        }
                                     }
                                     KeyEvent::Release { key, duration: _ } => {
                                         // info!("keypad: rel: {}, time held: {:?}", key, duration);
-                                        // todo: introduce better ctrl's
-                                        keypad_text_input.press(key, now_ms());
-                                        keypad_input[keypad_input_idx] = key;
-                                        keypad_input_idx += 1;
+                                        // check commands, otherwise multi tap input
+                                        match key {
+                                            // commit and write
+                                            10u8 => {
+                                                // reject input if too long
+                                                if multi_tap_input.len > GIVEN_INPUT_MAX_LEN {
+                                                    info!(
+                                                        "Input rejected. abord write. reset buffer."
+                                                    );
+                                                    multi_tap_input.reset();
+                                                } else {
+                                                    for (i, input_char) in
+                                                        multi_tap_input.as_copied_str().enumerate()
+                                                    {
+                                                        given_input.buff[i] = input_char;
+                                                    }
+                                                    given_input.given = true;
+                                                    input_command_given = InputCmd::Write;
+                                                }
+                                            }
+                                            // commit and read
+                                            11u8 => {
+                                                if multi_tap_input.len > GIVEN_INPUT_MAX_LEN {
+                                                    info!(
+                                                        "Input rejected. abord read. reset buffer."
+                                                    );
+                                                    multi_tap_input.reset();
+                                                } else {
+                                                    for (i, input_char) in
+                                                        multi_tap_input.as_copied_str().enumerate()
+                                                    {
+                                                        given_input.buff[i] = input_char;
+                                                    }
+                                                    given_input.given = true;
+                                                    input_command_given = InputCmd::Read;
+                                                }
+                                            }
+                                            _ => {
+                                                // catch all
+                                                multi_tap_input.press(key, now_ms());
+                                            }
+                                        }
                                     }
                                 });
-                                keypad_text_input.tick(now_ms());
+                                multi_tap_input.tick(now_ms());
 
                                 // wait for full input
-                                if keypad_input_idx == 6 {
-                                    let lead_char = keypad_input[0];
-                                    // ensure all characters except first are digits and extract pin
-                                    if keypad_input[1..].iter().any(|&key| key > 9) {
-                                        info!("rfid: invalid pin");
-                                        // continue input loop instead of proper handling
-                                        keypad_input = [0u8; 6];
-                                        keypad_input_idx = 0;
-                                        sleep(Duration::from_millis(10)).await;
-                                        info!("rfid: try again...");
-                                        continue;
-                                    }
-                                    let input_pin: [u8; 5] = keypad_input[1..].try_into().unwrap();
+                                if given_input.given {
+                                    let input_pin = given_input.buff.map(|x| x as u8);
 
-                                    match lead_char {
+                                    match input_command_given {
                                         // '*' -> write
                                         // '*' -> hash given input and write hash in first sector
-                                        10u8 => {
+                                        InputCmd::Write => {
                                             info!("rfid: * write");
 
                                             // gen salt and derive data key
@@ -296,7 +340,7 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
                                         }
                                         // '#' -> read first sector -> check hash vs. given input
                                         // -> if match: success, todo: read second sector
-                                        11u8 => {
+                                        InputCmd::Read => {
                                             info!("rfid: # read");
                                             // closure to ensure crypto is stopped and card is halted even if read/write errors
                                             let auth_frame = mfrc.read_auth_frame(&uid);
@@ -367,9 +411,8 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
                                         }
                                     }
                                     // cleanup keypad state
-                                    keypad_text_input.clean_buffer();
-                                    keypad_input = [0u8; 6];
-                                    keypad_input_idx = 0;
+                                    multi_tap_input.reset();
+                                    given_input = GivenInput::default();
                                     break;
                                 }
 

@@ -21,7 +21,7 @@ pub enum AuthFrameError {
 }
 
 impl AuthFrame {
-    pub async fn prep_encryption<const N: usize>(
+    pub async fn preprocess_encryption<const N: usize>(
         passphrase: [u8; N],
     ) -> ([u8; 32], [u8; 32], [u8; 32], [u8; 16], [u8; 12]) {
         // gen salt and derive data key
@@ -45,7 +45,7 @@ impl AuthFrame {
         (data_key, pub_key, pri_key, salt, nonce)
     }
 
-    pub fn from_prepped_encryption(
+    pub fn postprocess_encryption(
         pub_key: [u8; 32],
         enc_pri_key: Vec<u8>,
         enc_pri_key_tag: [u8; 16],
@@ -106,6 +106,10 @@ pub trait MifareClassik1k {
         block: u8,
         data: &[u8; values::MF_BLOCK_SIZE],
     ) -> Result<(), Mfrc522Error>;
-    fn handle_write(&mut self, uid: &[u8; 4], auth_frame: AuthFrame) -> Result<(), Mfrc522Error>;
+    fn write_auth_frame(
+        &mut self,
+        uid: &[u8; 4],
+        auth_frame: AuthFrame,
+    ) -> Result<(), Mfrc522Error>;
     fn read_auth_frame(&mut self, uid: &[u8; 4]) -> Result<AuthFrame, Mfrc522Error>;
 }

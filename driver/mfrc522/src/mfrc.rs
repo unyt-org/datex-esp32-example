@@ -398,7 +398,11 @@ impl<Dm: DriverMode> MifareClassik1k for Mfrc522<'_, Dm> {
         Ok(())
     }
 
-    fn handle_write(&mut self, uid: &[u8; 4], auth_frame: AuthFrame) -> Result<(), Mfrc522Error> {
+    fn write_auth_frame(
+        &mut self,
+        uid: &[u8; 4],
+        auth_frame: AuthFrame,
+    ) -> Result<(), Mfrc522Error> {
         // closure to ensure crypto is stopped and card is halted even if read/write errors
         let result = (|| -> Result<(), Mfrc522Error> {
             self.authenticate(1u8, &DEFAULT_KEY, uid)?;

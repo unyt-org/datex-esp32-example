@@ -207,7 +207,7 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
                                             info!("rfid: * write");
 
                                             let (data_key, pub_key, pri_key, salt, nonce) =
-                                                AuthFrame::prep_encryption(input_pin).await;
+                                                AuthFrame::preprocess_encryption(input_pin).await;
 
                                             let (enc_pri_key, enc_pri_key_tag) =
                                                 AesContext::take_over(&mut aes)
@@ -217,7 +217,7 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
                                                     .await
                                                     .unwrap();
 
-                                            let auth_frame = AuthFrame::from_prepped_encryption(
+                                            let auth_frame = AuthFrame::postprocess_encryption(
                                                 pub_key,
                                                 enc_pri_key,
                                                 enc_pri_key_tag,
@@ -225,7 +225,7 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
                                                 nonce,
                                             );
 
-                                            let _ = mfrc.handle_write(&uid, auth_frame);
+                                            let _ = mfrc.write_auth_frame(&uid, auth_frame);
                                         }
                                         // '#' -> read first sector -> check hash vs. given input
                                         // -> if match: success, todo: read second sector

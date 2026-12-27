@@ -47,16 +47,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "aes-peripheral-tests"
-version = "0.0.1"
-dependencies = [
- "datex-impls-esp32",
- "esp-hal",
- "hex-literal",
- "log",
-]
-
-[[package]]
 name = "aho-corasick"
 version = "1.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -401,6 +391,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "790eea4361631c5e7d22598ecd5723ff611904e3344ce8720784c93e3d83d40b"
 
 [[package]]
+name = "cry-test-suite"
+version = "0.0.1"
+dependencies = [
+ "datex-impls-esp32",
+ "esp-hal",
+ "hex-literal",
+ "log",
+]
+
+[[package]]
 name = "crypto-bigint"
 version = "0.5.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -705,7 +705,7 @@ dependencies = [
 name = "datex-esp32-example"
 version = "0.0.2"
 dependencies = [
- "aes-peripheral-tests",
+ "cry-test-suite",
  "datex-embedded",
  "datex-facades",
  "datex-impls-esp32",

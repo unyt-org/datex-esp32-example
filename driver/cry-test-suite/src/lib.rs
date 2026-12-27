@@ -1,5 +1,5 @@
 #![no_std]
-use datex_impls_esp32::crypto::AesContext;
+use datex_impls_esp32::aes_ctx::AesContext;
 use esp_hal::aes::Aes;
 use hex_literal::hex;
 use log::info;

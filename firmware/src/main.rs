@@ -29,11 +29,11 @@ use mfrc522::{
     mifare::{AuthFrame, MifareClassik1k},
 };
 
-use datex_impls_esp32::crypto::AesContext;
+use datex_impls_esp32::aes_ctx::AesContext;
 use esp_hal::aes::Aes;
 
 #[cfg(feature = "debug")]
-use aes_peripheral_tests::crypto_tests;
+use cry_test_suite::crypto_tests;
 
 const GIVEN_INPUT_MAX_LEN: usize = 13;
 

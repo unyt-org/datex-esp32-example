@@ -6,7 +6,7 @@ members = [
   "driver/ds18b20/",
   "driver/mfrc522/",
   "driver/keypad/",
-  "driver/aes-peripheral-tests/",
+  "driver/cry-test-suite/",
 ]
 
 [workspace.dependencies]

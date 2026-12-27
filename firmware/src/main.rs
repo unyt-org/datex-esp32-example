@@ -24,7 +24,10 @@ use log::info;
 use ds18b20::{Onewire, RomAddress};
 use ina219::{CALIBRATION_VAL, Ina219};
 use keypad::{GivenInput, InputCmd, KeyEvent, Keypad, MultiTapInput};
-use mfrc522::{mfrc::Mfrc522, mifare::AuthFrame};
+use mfrc522::{
+    mfrc::Mfrc522,
+    mifare::{AuthFrame, MifareClassik1k},
+};
 
 use datex_impls_esp32::crypto::AesContext;
 use esp_hal::aes::Aes;

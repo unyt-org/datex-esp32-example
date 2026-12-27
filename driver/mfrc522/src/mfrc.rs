@@ -3,8 +3,11 @@ use esp_hal::DriverMode;
 use esp_hal::gpio::Output;
 use esp_hal::spi::master::Spi;
 
-use crate::error::Mfrc522Error;
-use crate::register::{bits, cmds, regs, values};
+use crate::{
+    error::Mfrc522Error,
+    mifare::MifareClassik1k,
+    register::{bits, cmds, regs, values},
+};
 
 const DEFAULT_KEY: [u8; 6] = [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF];
 const POLL_LIMIT: usize = 10_000;
@@ -262,7 +265,30 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
         Ok(response[0])
     }
 
-    pub fn authenticate(
+    pub fn stop_crypto(&mut self) -> Result<(), Mfrc522Error> {
+        self.clear_bits(regs::STATUS2, bits::CRYPTO1_ON)?;
+        Ok(())
+    }
+
+    //
+    pub fn halt_card(&mut self) -> Result<(), Mfrc522Error> {
+        let mut frame = [cmds::PICC_HALT, 0x00, 0x00, 0x00];
+        let crc = self.calculate_crc(&frame[..2])?;
+        frame[2] = crc[0];
+        frame[3] = crc[1];
+        let mut response = [0u8; 2];
+
+        // responding card to halt cmd is considered error
+        // card should not respond
+        match self.transceive(&frame, 0, &mut response) {
+            Err(Mfrc522Error::SoftwareCommunicationTimeoutTransceive) => Ok(()),
+            result => result.map(|_| ()),
+        }
+    }
+}
+
+impl<Dm: DriverMode> MifareClassik1k for Mfrc522<'_, Dm> {
+    fn authenticate(
         &mut self,
         block: u8,
         key: &[u8; 6],
@@ -318,7 +344,7 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
         result
     }
 
-    pub fn read_block(&mut self, block: u8) -> Result<[u8; values::MF_BLOCK_SIZE], Mfrc522Error> {
+    fn read_block(&mut self, block: u8) -> Result<[u8; values::MF_BLOCK_SIZE], Mfrc522Error> {
         let mut frame = [cmds::PICC_MF_READ, block, 0, 0];
         let crc = self.calculate_crc(&frame[..2])?;
         frame[2] = crc[0];
@@ -341,7 +367,7 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
         Ok(data)
     }
 
-    pub fn write_block(
+    fn write_block(
         &mut self,
         block: u8,
         data: &[u8; values::MF_BLOCK_SIZE],
@@ -372,28 +398,7 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
         Ok(())
     }
 
-    pub fn stop_crypto(&mut self) -> Result<(), Mfrc522Error> {
-        self.clear_bits(regs::STATUS2, bits::CRYPTO1_ON)?;
-        Ok(())
-    }
-
-    //
-    pub fn halt_card(&mut self) -> Result<(), Mfrc522Error> {
-        let mut frame = [cmds::PICC_HALT, 0x00, 0x00, 0x00];
-        let crc = self.calculate_crc(&frame[..2])?;
-        frame[2] = crc[0];
-        frame[3] = crc[1];
-        let mut response = [0u8; 2];
-
-        // responding card to halt cmd is considered error
-        // card should not respond
-        match self.transceive(&frame, 0, &mut response) {
-            Err(Mfrc522Error::SoftwareCommunicationTimeoutTransceive) => Ok(()),
-            result => result.map(|_| ()),
-        }
-    }
-
-    pub fn handle_write(
+    fn handle_write(
         &mut self,
         uid: &[u8; 4],
         // first sector, 32 bytes (belongs to aad)
@@ -466,7 +471,7 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
         result
     }
 
-    pub fn read_auth_frame(&mut self, uid: &[u8; 4]) -> Result<[[u8; 16]; 8], Mfrc522Error> {
+    fn read_auth_frame(&mut self, uid: &[u8; 4]) -> Result<[[u8; 16]; 8], Mfrc522Error> {
         // closure to ensure crypto is stopped and card is halted even if read/write errors
         let result = (|| -> Result<[[u8; 16]; 8], Mfrc522Error> {
             let mut frame = [[0u8; 16]; 8];

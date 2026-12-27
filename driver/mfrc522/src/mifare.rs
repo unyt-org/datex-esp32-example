@@ -5,6 +5,8 @@ use alloc::vec::Vec;
 use datex_facades::crypto::Crypto;
 use datex_impls_esp32::crypto::CryptoEsp32;
 
+use crate::{error::Mfrc522Error, register::values};
+
 pub struct AuthFrame {
     pub pub_key_blocks: [[u8; 16]; 2],
     pub enc_pri_key_blocks: [[u8; 16]; 2],
@@ -93,4 +95,25 @@ impl AuthFrame {
             .unwrap();
         data_key
     }
+}
+
+pub trait MifareClassik1k {
+    fn authenticate(&mut self, block: u8, key: &[u8; 6], uid: &[u8; 4])
+    -> Result<(), Mfrc522Error>;
+    fn read_block(&mut self, block: u8) -> Result<[u8; values::MF_BLOCK_SIZE], Mfrc522Error>;
+    fn write_block(
+        &mut self,
+        block: u8,
+        data: &[u8; values::MF_BLOCK_SIZE],
+    ) -> Result<(), Mfrc522Error>;
+    fn handle_write(
+        &mut self,
+        uid: &[u8; 4],
+        pub_key: [[u8; 16]; 2],
+        enc_pri_key: [[u8; 16]; 2],
+        tag: [u8; 16],
+        salt: [u8; 16],
+        nonce: [u8; 12],
+    ) -> Result<(), Mfrc522Error>;
+    fn read_auth_frame(&mut self, uid: &[u8; 4]) -> Result<[[u8; 16]; 8], Mfrc522Error>;
 }

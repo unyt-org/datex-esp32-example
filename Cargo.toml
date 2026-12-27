@@ -6,6 +6,7 @@ members = [
   "driver/ds18b20/",
   "driver/mfrc522/",
   "driver/keypad/",
+  "driver/aes-peripheral-tests/",
 ]
 
 [workspace.dependencies]
@@ -27,3 +28,5 @@ datex-embedded = {
     "esp_shared",
   ] 
 } # , git = "https://github.com/unyt-org/datex-embedded"
+datex-facades = { version = "0.0.1" }
+datex-impls-esp32 = { version = "0.0.1" }

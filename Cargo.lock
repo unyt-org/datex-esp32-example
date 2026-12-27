@@ -47,6 +47,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "aes-peripheral-tests"
+version = "0.0.1"
+dependencies = [
+ "datex-impls-esp32",
+ "esp-hal",
+ "hex-literal",
+ "log",
+]
+
+[[package]]
 name = "aho-corasick"
 version = "1.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -733,6 +743,7 @@ dependencies = [
 name = "datex-esp32-example"
 version = "0.0.2"
 dependencies = [
+ "aes-peripheral-tests",
  "datex-embedded",
  "datex-facades",
  "datex-impls-esp32",
@@ -741,7 +752,6 @@ dependencies = [
  "esp-hal",
  "esp-println",
  "esp-rtos",
- "hex-literal",
  "ina219",
  "keypad",
  "log",

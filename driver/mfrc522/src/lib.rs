@@ -209,7 +209,7 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
         Ok(())
     }
 
-    pub fn init(&mut self) -> Result<(), Mfrc522Error> {
+    fn init(&mut self) -> Result<(), Mfrc522Error> {
         // soft reset: 0x0F
         self.write_reg(regs::COMMAND, cmds::PCD_SOFT_RESET)?;
 
@@ -231,6 +231,14 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
             self.set_bits(regs::TX_CONTROL, bits::TX_ANTENNA_ENABLE)?;
         }
         Ok(())
+    }
+
+    pub fn init_and_read_version(&mut self) -> Result<u8, Mfrc522Error> {
+        let version = self.read_reg(regs::VERSION)?;
+        match self.init() {
+            Ok(_) => Ok(version),
+            Err(err) => Err(err),
+        }
     }
 
     fn transceive(

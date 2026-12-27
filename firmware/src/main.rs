@@ -20,7 +20,7 @@ use log::info;
 
 use ds18b20::{Onewire, RomAddress};
 use ina219::{CALIBRATION_VAL, Ina219};
-use keypad::{KeyEvent, Keypad, MultiTapInput};
+use keypad::{GivenInput, InputCmd, KeyEvent, Keypad, MultiTapInput};
 use mfrc522::{Mfrc522, regs};
 
 use datex_facades::crypto::Crypto;
@@ -33,25 +33,7 @@ use esp_hal::gpio::{Input, InputConfig, Pull};
 #[cfg(feature = "debug")]
 use aes_peripheral_tests::crypto_tests;
 
-enum InputCmd {
-    Read,
-    Write,
-}
-
 const GIVEN_INPUT_MAX_LEN: usize = 13;
-struct GivenInput {
-    pub given: bool,
-    pub buff: [char; GIVEN_INPUT_MAX_LEN],
-}
-
-impl Default for GivenInput {
-    fn default() -> Self {
-        GivenInput {
-            given: false,
-            buff: ['\0'; GIVEN_INPUT_MAX_LEN],
-        }
-    }
-}
 
 #[datex_embedded::main("../config.dx")]
 async fn main(runtime: Runtime, ctx: Esp32Context) {
@@ -61,12 +43,12 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
 
     #[cfg(feature = "debug")]
     crypto_tests(&mut aes).await;
+
     // status led
     let mut led = Output::new(ctx.peripherals.GPIO5, Level::Low, OutputConfig::default()); // D2
 
     // setup keypad
     let row_config = OutputConfig::default().with_drive_mode(DriveMode::OpenDrain);
-
     let keypad_rows = [
         Output::new(ctx.peripherals.GPIO6, Level::High, row_config), // D3 -> R1
         Output::new(ctx.peripherals.GPIO7, Level::High, row_config), // D4 -> R2
@@ -82,9 +64,8 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
     ];
     let mut keypad = Keypad::new(keypad_rows, keypad_cols);
     let mut multi_tap_input = MultiTapInput::new();
-    let mut given_input = GivenInput::default();
-    // set read as default
-    let mut input_command_given: InputCmd = InputCmd::Read;
+    let mut given_input = GivenInput::<GIVEN_INPUT_MAX_LEN>::default();
+    let mut input_command_given: InputCmd = InputCmd::Read; // set read as default
 
     // set up I2C for the INA219.
     let i2c = I2c::new(ctx.peripherals.I2C0, I2cConfig::default())
@@ -130,9 +111,10 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
     let rfid_rst = Output::new(ctx.peripherals.GPIO18, Level::High, OutputConfig::default()); // D9
 
     let mut mfrc = Mfrc522::new(spi, rfid_cs, rfid_rst);
-    let version = mfrc.read_reg(regs::VERSION).unwrap();
-    info!("mfrc522 version: {:#04x}", version); // expecting 0x92
-    mfrc.init().unwrap();
+    match mfrc.init_and_read_version() {
+        Ok(version) => info!("mfrc522 version: {:#04x}", version), // expecting 0x92
+        Err(err) => info!("mfrc522 init failed: {:?}", err),
+    }
 
     loop {
         sleep(Duration::from_secs(5)).await;

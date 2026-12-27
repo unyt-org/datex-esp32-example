@@ -6,6 +6,25 @@ use esp_hal::gpio::{Input, Output};
 
 const KEYPAD_KEYS: [[u8; 3]; 4] = [[1, 2, 3], [4, 5, 6], [7, 8, 9], [10, 0, 11]];
 
+pub enum InputCmd {
+    Read,
+    Write,
+}
+
+pub struct GivenInput<const N: usize> {
+    pub given: bool,
+    pub buff: [char; N],
+}
+
+impl<const N: usize> Default for GivenInput<N> {
+    fn default() -> Self {
+        GivenInput {
+            given: false,
+            buff: ['\0'; N],
+        }
+    }
+}
+
 pub enum KeyEvent {
     Down(u8),
     Release { key: u8, duration: Duration },

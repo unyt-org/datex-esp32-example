@@ -1,0 +1,9 @@
+[package]
+edition      = "2024"
+name         = "keypad"
+version      = "0.0.1"
+
+[dependencies]
+esp-hal = { workspace = true }
+log = { workspace = true }
+datex-embedded = { workspace = true }

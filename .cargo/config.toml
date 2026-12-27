@@ -197,6 +197,8 @@ rustflags = ["-C", "link-arg=-nostartfiles"]
 
 [target.xtensa-esp32s3-none-elf]
 rustflags = ["-C", "link-arg=-nostartfiles"]
+# for pqc feature of datex-impls-esp: 
+# rustflags = ["-C", "link-arg=-nostartfiles", '--cfg', 'getrandom_backend="custom"']
 
 [target.riscv32imc-unknown-none-elf]
 rustflags = ["-C", "link-arg=-nostartfiles"]

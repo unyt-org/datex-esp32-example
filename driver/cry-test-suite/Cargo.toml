@@ -1,0 +1,10 @@
+[package]
+name = "cry-test-suite"
+version = "0.0.1"
+edition = "2024"
+
+[dependencies]
+esp-hal = { workspace = true }
+log = { workspace = true }
+datex-impls-esp32 = { workspace = true }
+hex-literal = { version = "1.1.0" }

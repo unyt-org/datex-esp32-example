@@ -391,6 +391,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "790eea4361631c5e7d22598ecd5723ff611904e3344ce8720784c93e3d83d40b"
 
 [[package]]
+name = "cry-test-suite"
+version = "0.0.1"
+dependencies = [
+ "datex-impls-esp32",
+ "esp-hal",
+ "hex-literal",
+ "log",
+]
+
+[[package]]
 name = "crypto-bigint"
 version = "0.5.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -588,8 +598,6 @@ dependencies = [
 [[package]]
 name = "datex-core"
 version = "0.0.15"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4198d2f0a938b535c1c833e1391b471cb028667fb692985165a98bf68de87444"
 dependencies = [
  "async-select",
  "async-unsync",
@@ -648,8 +656,6 @@ dependencies = [
 [[package]]
 name = "datex-embedded"
 version = "0.0.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6dd05c7dc155fce26ee613e9bbecba86c91bad4f122642cae7cde85daf1b2d30"
 dependencies = [
  "datex-core",
  "datex-embedded-macros",
@@ -686,8 +692,6 @@ dependencies = [
 [[package]]
 name = "datex-embedded-macros"
 version = "0.0.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c98e3ce9d685243c3519d1fa52c9c3569feee3fb1845029287ff27cf953c51cb"
 dependencies = [
  "cfg-if",
  "datex-core",
@@ -701,19 +705,24 @@ dependencies = [
 name = "datex-esp32-example"
 version = "0.0.2"
 dependencies = [
+ "cry-test-suite",
  "datex-embedded",
+ "datex-facades",
+ "datex-impls-esp32",
+ "ds18b20",
  "embassy-executor 0.10.0",
  "esp-hal",
  "esp-println",
  "esp-rtos",
+ "ina219",
+ "keypad",
  "log",
+ "mfrc522",
 ]
 
 [[package]]
 name = "datex-facades"
 version = "0.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "527553147ad4263d1729b00a9fa601145939df17df9d878c6da3ad62c006f253"
 dependencies = [
  "bs58",
 ]
@@ -721,8 +730,6 @@ dependencies = [
 [[package]]
 name = "datex-impls-esp32"
 version = "0.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4ff7deee817d7deea4df8b41090b470049dc6da3da2bf953225d29c370b6f19c"
 dependencies = [
  "aes",
  "aes-kw",
@@ -746,8 +753,6 @@ dependencies = [
 [[package]]
 name = "datex-impls-native"
 version = "0.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2696acbc27cea04fa8c5c60d080a894c967d7659876d872d369daadebd787b51"
 dependencies = [
  "datex-facades",
  "openssl",
@@ -758,8 +763,6 @@ dependencies = [
 [[package]]
 name = "datex-macro-utils"
 version = "0.0.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "65f6eac334c1b1252f2ca4577ead9b1b7ed2b1227efa496cc7a261a8ffcc23c4"
 dependencies = [
  "datex-core",
  "proc-macro2",
@@ -770,8 +773,6 @@ dependencies = [
 [[package]]
 name = "datex-macros-internal"
 version = "0.0.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "50243afa308186d66e6b87e89d9c90342d114bec9c3530b02f6c282155ce2f5a"
 dependencies = [
  "deluxe",
  "pathdiff",
@@ -963,6 +964,14 @@ name = "dotenvy"
 version = "0.15.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1aaf95b3e5c8f23aa320147307562d361db0ae0d51242340f558153b4eb2439b"
+
+[[package]]
+name = "ds18b20"
+version = "0.0.1"
+dependencies = [
+ "esp-hal",
+ "log",
+]
 
 [[package]]
 name = "dyn-clone"
@@ -2342,6 +2351,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
+name = "hex-literal"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e712f64ec3850b98572bffac52e2c6f282b29fe6c5fa6d42334b30be438d95c1"
+
+[[package]]
 name = "hkdf"
 version = "0.12.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2505,6 +2520,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cd62e6b5e86ea8eeeb8db1de02880a6abc01a397b2ebb64b5d74ac255318f5cb"
 
 [[package]]
+name = "ina219"
+version = "0.0.1"
+dependencies = [
+ "esp-hal",
+ "log",
+]
+
+[[package]]
 name = "indexmap"
 version = "1.9.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2646,6 +2669,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "keypad"
+version = "0.0.1"
+dependencies = [
+ "datex-embedded",
+ "esp-hal",
+ "log",
+]
+
+[[package]]
 name = "lazy_static"
 version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2784,6 +2816,16 @@ name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
+
+[[package]]
+name = "mfrc522"
+version = "0.0.1"
+dependencies = [
+ "datex-facades",
+ "datex-impls-esp32",
+ "esp-hal",
+ "log",
+]
 
 [[package]]
 name = "modular-bitfield"
@@ -3505,8 +3547,7 @@ dependencies = [
 [[package]]
 name = "serde-val"
 version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8075daef7fd08d39b83bf3606feab616391269df779fae7172f5558b3b220d10"
+source = "git+https://github.com/unyt-org/serde-value#b774c8c4316b1e5b87a5d766df6c4c8b7b6511b0"
 dependencies = [
  "ordered-float",
  "serde",

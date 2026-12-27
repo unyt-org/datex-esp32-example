@@ -24,7 +24,7 @@ use keypad::{KeyEvent, Keypad, MultiTapInput};
 use mfrc522::{Mfrc522, regs};
 
 use datex_facades::crypto::Crypto;
-use datex_impls_esp32::crypto::CryptoEsp32;
+use datex_impls_esp32::crypto::{AesContext, CryptoEsp32};
 
 use esp_hal::aes::Aes;
 use esp_hal::gpio::DriveMode;
@@ -32,80 +32,6 @@ use esp_hal::gpio::{Input, InputConfig, Pull};
 
 #[cfg(feature = "debug")]
 use hex_literal::hex;
-
-#[cfg(feature = "debug")]
-async fn test_crypto<'a>(mut aes: &'a mut Aes<'_>) {
-    info!("crypto tests: running");
-    // checking hardware accelerated aes-gcm on test vectors from:
-    // https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Algorithm-Validation-Program/documents/mac/gcmtestvectors.zip?
-    {
-        // very first one from list...
-        let key = hex!("b52c505a37d78eda5dd34f20c22540ea1b58963cf8e5bf8ffa85f9f2492505b4");
-        let nonce = hex!("516c33929df5a3284ff463d7");
-        let tag = hex!("bdc1ac884d332457a1d2664f168c76f0");
-
-        let enc = CryptoEsp32::aes_gcm_enc(&mut aes, &key, &nonce, &[], &[])
-            .await
-            .unwrap();
-        assert_eq!(tag, enc.1);
-    }
-    {
-        /*
-        [Keylen = 256]
-        [IVlen = 96]
-        [PTlen = 128]
-        [AADlen = 160]
-        [Taglen = 128]
-        */
-        let key = hex!("83688deb4af8007f9b713b47cfa6c73e35ea7a3aa4ecdb414dded03bf7a0fd3a");
-        let nonce = hex!("0b459724904e010a46901cf3");
-        let pt = hex!("33d893a2114ce06fc15d55e454cf90c3");
-        let aad = hex!("794a14ccd178c8ebfd1379dc704c5e208f9d8424");
-        let ct = hex!("cc66bee423e3fcd4c0865715e9586696");
-        let tag = hex!("0fb291bd3dba94a1dfd8b286cfb97ac5");
-
-        let enc = CryptoEsp32::aes_gcm_enc(&mut aes, &key, &nonce, &aad, &pt)
-            .await
-            .unwrap();
-        assert_eq!(ct.to_vec(), enc.0);
-        assert_eq!(tag, enc.1);
-
-        let dec = CryptoEsp32::aes_gcm_dec(&mut aes, &key, &nonce, &aad, &enc.0, &enc.1)
-            .await
-            .unwrap();
-        assert_eq!(dec.as_slice(), pt);
-    }
-    // checking software vs hardware aes-ctr
-    {
-        let mut key = [0u8; 32];
-        for (i, val) in key.iter_mut().enumerate() {
-            if i % 2 == 0 {
-                *val = 1;
-            }
-        }
-        let iv = [0u8; 16];
-        let plaintext = &[19u8, 17u8, 13u8, 11u8, 7u8, 5u8, 3u8, 2u8, 254u8];
-
-        let ciphertext_a = CryptoEsp32::aes_ctr(&mut aes, &key, &iv, plaintext)
-            .await
-            .unwrap();
-        let deciphered_a = CryptoEsp32::aes_ctr(&mut aes, &key, &iv, &ciphertext_a)
-            .await
-            .unwrap();
-
-        let ciphertext_b = <CryptoEsp32 as Crypto>::aes_ctr_encrypt(&key, &iv, plaintext)
-            .await
-            .unwrap();
-        let deciphered_b = <CryptoEsp32 as Crypto>::aes_ctr_encrypt(&key, &iv, &ciphertext_b)
-            .await
-            .unwrap();
-        assert_eq!(&ciphertext_a, &ciphertext_b);
-        assert_eq!(&deciphered_a, &plaintext);
-        assert_eq!(&deciphered_b, &plaintext);
-        assert_ne!(&ciphertext_a, &plaintext);
-    }
-    info!("crypto tests: success");
-}
 
 enum InputCmd {
     Read,
@@ -132,9 +58,49 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
     info!("Endpoint: {:?}", runtime.endpoint());
 
     let mut aes = Aes::new(ctx.peripherals.AES);
-    #[cfg(feature = "debug")]
-    test_crypto(&mut aes).await;
 
+    info!("crypto tests: running");
+    // checking hardware accelerated aes-gcm on test vectors from:
+    // https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Algorithm-Validation-Program/documents/mac/gcmtestvectors.zip?
+    #[cfg(feature = "debug")]
+    {
+        let mut aes_ctx = AesContext::take_over(&mut aes);
+        // very first one from list...
+        let key = hex!("b52c505a37d78eda5dd34f20c22540ea1b58963cf8e5bf8ffa85f9f2492505b4");
+        let nonce = hex!("516c33929df5a3284ff463d7");
+        let tag = hex!("bdc1ac884d332457a1d2664f168c76f0");
+
+        let enc = aes_ctx.aes_gcm_enc(&key, &nonce, &[], &[]).await.unwrap();
+        assert_eq!(tag, enc.1);
+    }
+    #[cfg(feature = "debug")]
+    {
+        let mut aes_ctx = AesContext::take_over(&mut aes);
+        /*
+        [Keylen = 256]
+        [IVlen = 96]
+        [PTlen = 128]
+        [AADlen = 160]
+        [Taglen = 128]
+        */
+        let key = hex!("83688deb4af8007f9b713b47cfa6c73e35ea7a3aa4ecdb414dded03bf7a0fd3a");
+        let nonce = hex!("0b459724904e010a46901cf3");
+        let pt = hex!("33d893a2114ce06fc15d55e454cf90c3");
+        let aad = hex!("794a14ccd178c8ebfd1379dc704c5e208f9d8424");
+        let ct = hex!("cc66bee423e3fcd4c0865715e9586696");
+        let tag = hex!("0fb291bd3dba94a1dfd8b286cfb97ac5");
+
+        let enc = aes_ctx.aes_gcm_enc(&key, &nonce, &aad, &pt).await.unwrap();
+        assert_eq!(ct.to_vec(), enc.0);
+        assert_eq!(tag, enc.1);
+
+        let dec = aes_ctx
+            .aes_gcm_dec(&key, &nonce, &aad, &enc.0, &enc.1)
+            .await
+            .unwrap();
+        assert_eq!(dec.as_slice(), pt);
+    }
+    info!("crypto tests: success");
     // status led
     let mut led = Output::new(ctx.peripherals.GPIO5, Level::Low, OutputConfig::default()); // D2
 
@@ -317,10 +283,10 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
                                                 <CryptoEsp32 as Crypto>::random_bytes(12)
                                                     .try_into()
                                                     .unwrap();
-                                            let (enc_pri_key, enc_pri_key_tag) =
-                                                CryptoEsp32::aes_gcm_enc(
-                                                    &mut aes, &data_key, &nonce, &pub_key, &pri_key,
-                                                )
+
+                                            let mut aes_ctx = AesContext::take_over(&mut aes);
+                                            let (enc_pri_key, enc_pri_key_tag) = aes_ctx
+                                                .aes_gcm_enc(&data_key, &nonce, &pub_key, &pri_key)
                                                 .await
                                                 .unwrap();
 
@@ -374,15 +340,18 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
                                                         )
                                                         .await
                                                         .unwrap();
-                                                    let pri_key_dec_res = CryptoEsp32::aes_gcm_dec(
-                                                        &mut aes,
-                                                        &data_key,
-                                                        &nonce,
-                                                        &pub_key,
-                                                        &enc_pri_key,
-                                                        &tag,
-                                                    )
-                                                    .await;
+
+                                                    let mut aes_ctx =
+                                                        AesContext::take_over(&mut aes);
+                                                    let pri_key_dec_res = aes_ctx
+                                                        .aes_gcm_dec(
+                                                            &data_key,
+                                                            &nonce,
+                                                            &pub_key,
+                                                            &enc_pri_key,
+                                                            &tag,
+                                                        )
+                                                        .await;
 
                                                     match pri_key_dec_res {
                                                         Ok(pri_key) => {

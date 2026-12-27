@@ -1,0 +1,22 @@
+#![no_std]
+#[derive(Debug)]
+pub enum Mfrc522Error {
+    HardwareCommunicationTimeout,
+    SoftwareCommunicationTimeoutAuth,
+    SoftwareCommunicationTimeoutTransceive,
+    CrcTimeout,
+    ProtocolError,
+    AuthenticationFailed,
+    AuthenticationHardwareTimeout,
+    InvalidResponseLength,
+    UidChecksumMismatch,
+    CrcMismatch,
+    ResponseBufferTooSmall,
+    WritecommandNotAcknowledged,
+    WriteDataNotAcknowledged,
+    Ops,
+    WriteReadbackMismatch,
+    PinDeniedAccessDeclined,
+    ReadRegisterError,
+    WriteRegisterError,
+}

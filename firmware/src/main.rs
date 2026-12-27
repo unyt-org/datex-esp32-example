@@ -21,7 +21,7 @@ use log::info;
 use ds18b20::{Onewire, RomAddress};
 use ina219::{CALIBRATION_VAL, Ina219};
 use keypad::{GivenInput, InputCmd, KeyEvent, Keypad, MultiTapInput};
-use mfrc522::{Mfrc522, regs};
+use mfrc522::Mfrc522;
 
 use datex_facades::crypto::Crypto;
 use datex_impls_esp32::crypto::{AesContext, CryptoEsp32};

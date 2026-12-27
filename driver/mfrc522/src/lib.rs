@@ -401,10 +401,10 @@ impl<'a, Dm: DriverMode> Mfrc522<'a, Dm> {
         uid: &[u8; 4],
         // first sector, 32 bytes (belongs to aad)
         // block 1, 2
-        pub_key: &[[u8; 16]],
+        pub_key: [[u8; 16]; 2],
         // second sector, 32 bytes
         // block 4, 5
-        enc_pri_key: &[[u8; 16]],
+        enc_pri_key: [[u8; 16]; 2],
         // second sector, 16 bytes
         // block 6
         tag: [u8; 16],

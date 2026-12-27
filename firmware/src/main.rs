@@ -225,14 +225,7 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
                                                 nonce,
                                             );
 
-                                            let _ = mfrc.handle_write(
-                                                &uid,
-                                                auth_frame.pub_key_blocks,
-                                                auth_frame.enc_pri_key_blocks,
-                                                auth_frame.enc_pri_key_tag,
-                                                auth_frame.salt,
-                                                auth_frame.nonce,
-                                            );
+                                            let _ = mfrc.handle_write(&uid, auth_frame);
                                         }
                                         // '#' -> read first sector -> check hash vs. given input
                                         // -> if match: success, todo: read second sector
@@ -240,16 +233,13 @@ async fn main(runtime: Runtime, ctx: Esp32Context) {
                                             info!("rfid: # read");
                                             // closure to ensure crypto is stopped and card is halted even if read/write errors
 
-                                            let auth_frame = mfrc.read_auth_frame(&uid);
-                                            match auth_frame {
-                                                Ok(auth_blocks) => {
+                                            match mfrc.read_auth_frame(&uid) {
+                                                Ok(auth_frame) => {
                                                     /*
                                                     for block in auth_blocks.iter() {
                                                         info!("rfid: auth blocks: {:?}", block);
                                                     }
                                                     */
-                                                    let auth_frame =
-                                                        AuthFrame::from_blocks(auth_blocks);
                                                     let data_key = auth_frame
                                                         .derive_data_key_from_phrase(&input_pin)
                                                         .await;

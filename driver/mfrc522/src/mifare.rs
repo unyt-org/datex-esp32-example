@@ -106,14 +106,6 @@ pub trait MifareClassik1k {
         block: u8,
         data: &[u8; values::MF_BLOCK_SIZE],
     ) -> Result<(), Mfrc522Error>;
-    fn handle_write(
-        &mut self,
-        uid: &[u8; 4],
-        pub_key: [[u8; 16]; 2],
-        enc_pri_key: [[u8; 16]; 2],
-        tag: [u8; 16],
-        salt: [u8; 16],
-        nonce: [u8; 12],
-    ) -> Result<(), Mfrc522Error>;
-    fn read_auth_frame(&mut self, uid: &[u8; 4]) -> Result<[[u8; 16]; 8], Mfrc522Error>;
+    fn handle_write(&mut self, uid: &[u8; 4], auth_frame: AuthFrame) -> Result<(), Mfrc522Error>;
+    fn read_auth_frame(&mut self, uid: &[u8; 4]) -> Result<AuthFrame, Mfrc522Error>;
 }

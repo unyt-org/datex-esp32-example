@@ -5,7 +5,7 @@ use esp_hal::spi::master::Spi;
 
 use crate::{
     error::Mfrc522Error,
-    mifare::MifareClassik1k,
+    mifare::{AuthFrame, MifareClassik1k},
     register::{bits, cmds, regs, values},
 };
 
@@ -398,67 +398,51 @@ impl<Dm: DriverMode> MifareClassik1k for Mfrc522<'_, Dm> {
         Ok(())
     }
 
-    fn handle_write(
-        &mut self,
-        uid: &[u8; 4],
-        // first sector, 32 bytes (belongs to aad)
-        // block 1, 2
-        pub_key: [[u8; 16]; 2],
-        // second sector, 32 bytes
-        // block 4, 5
-        enc_pri_key: [[u8; 16]; 2],
-        // second sector, 16 bytes
-        // block 6
-        tag: [u8; 16],
-        // third sector, 28bytes crypto metadata
-        // block 8
-        salt: [u8; 16],
-        // block 9, padding at the end
-        nonce: [u8; 12],
-        // third sector, 20 bytes... for other metadata?
-    ) -> Result<(), Mfrc522Error> {
+    fn handle_write(&mut self, uid: &[u8; 4], auth_frame: AuthFrame) -> Result<(), Mfrc522Error> {
         // closure to ensure crypto is stopped and card is halted even if read/write errors
         let result = (|| -> Result<(), Mfrc522Error> {
             self.authenticate(1u8, &DEFAULT_KEY, uid)?;
 
-            self.write_block(1u8, &pub_key[0])?;
-            self.write_block(2u8, &pub_key[1])?;
+            self.write_block(1u8, &auth_frame.pub_key_blocks[0])?;
+            self.write_block(2u8, &auth_frame.pub_key_blocks[1])?;
 
             let mut retrieved_lhs = self.read_block(1u8)?;
             let mut retrieved_rhs = self.read_block(2u8)?;
 
-            if pub_key[0] != retrieved_lhs || pub_key[1] != retrieved_rhs {
+            if auth_frame.pub_key_blocks[0] != retrieved_lhs
+                || auth_frame.pub_key_blocks[1] != retrieved_rhs
+            {
                 return Err(Mfrc522Error::WriteReadbackMismatch);
             }
 
             self.authenticate(4u8, &DEFAULT_KEY, uid)?;
-            self.write_block(4u8, &enc_pri_key[0])?;
-            self.write_block(5u8, &enc_pri_key[1])?;
-            self.write_block(6u8, &tag)?;
+            self.write_block(4u8, &auth_frame.enc_pri_key_blocks[0])?;
+            self.write_block(5u8, &auth_frame.enc_pri_key_blocks[1])?;
+            self.write_block(6u8, &auth_frame.enc_pri_key_tag)?;
 
             retrieved_lhs = self.read_block(4u8)?;
             retrieved_rhs = self.read_block(5u8)?;
             let retrieved_tag = self.read_block(6u8)?;
 
-            if enc_pri_key[0] != retrieved_lhs
-                || enc_pri_key[1] != retrieved_rhs
-                || tag != retrieved_tag
+            if auth_frame.enc_pri_key_blocks[0] != retrieved_lhs
+                || auth_frame.enc_pri_key_blocks[1] != retrieved_rhs
+                || auth_frame.enc_pri_key_tag != retrieved_tag
             {
                 return Err(Mfrc522Error::WriteReadbackMismatch);
             }
 
             // padding nonce to fit into 16 bytes
             let mut padded_nonce = [0u8; 16];
-            padded_nonce[..12].copy_from_slice(&nonce);
+            padded_nonce[..12].copy_from_slice(&auth_frame.nonce);
 
             self.authenticate(8u8, &DEFAULT_KEY, uid)?;
-            self.write_block(8u8, &salt)?;
+            self.write_block(8u8, &auth_frame.salt)?;
             self.write_block(9u8, &padded_nonce)?;
             // self.write_block(10u8, ...)?;
             let retrieved_salt = self.read_block(8u8)?;
             let retrieved_padded_nonce = self.read_block(9u8)?;
 
-            if salt != retrieved_salt || padded_nonce != retrieved_padded_nonce {
+            if auth_frame.salt != retrieved_salt || padded_nonce != retrieved_padded_nonce {
                 return Err(Mfrc522Error::WriteReadbackMismatch);
             }
 
@@ -471,7 +455,7 @@ impl<Dm: DriverMode> MifareClassik1k for Mfrc522<'_, Dm> {
         result
     }
 
-    fn read_auth_frame(&mut self, uid: &[u8; 4]) -> Result<[[u8; 16]; 8], Mfrc522Error> {
+    fn read_auth_frame(&mut self, uid: &[u8; 4]) -> Result<AuthFrame, Mfrc522Error> {
         // closure to ensure crypto is stopped and card is halted even if read/write errors
         let result = (|| -> Result<[[u8; 16]; 8], Mfrc522Error> {
             let mut frame = [[0u8; 16]; 8];
@@ -512,6 +496,6 @@ impl<Dm: DriverMode> MifareClassik1k for Mfrc522<'_, Dm> {
         // halt card then stop crypto
         self.halt_card()?;
         self.stop_crypto()?;
-        result
+        Ok(AuthFrame::from_blocks(result?))
     }
 }
